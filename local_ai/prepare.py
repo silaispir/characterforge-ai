@@ -1,6 +1,7 @@
 """Resumable download of selected model files, using only Python's standard library."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +9,8 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / '.local' / 'models'
-SD_MODEL = 'stable-diffusion-v1-5/stable-diffusion-v1-5'
+SD_MODEL = 'Lykon/dreamshaper-8'
+SD_FOLDER = 'dreamshaper8'
 TRANSLATOR = 'Helsinki-NLP/opus-mt-tr-en'
 
 def info(repo):
@@ -41,6 +43,14 @@ def download(repo, revision, entry, destination):
     path.parent.mkdir(parents=True, exist_ok=True)
     size = entry.get('size')
     expected_hash = (entry.get('lfs') or {}).get('sha256')
+    # Reuse identical base-model components, without modifying the old model.
+    previous = MODELS / 'sd15' / entry['rfilename']
+    if not path.exists() and destination.name == SD_FOLDER and expected_hash and previous.is_file() and previous.stat().st_size == size and digest(previous) == expected_hash:
+        try:
+            os.link(previous, path)
+            return
+        except OSError:
+            pass
     if path.is_file() and (size is None or path.stat().st_size == size):
         if not expected_hash or digest(path) == expected_hash:
             return
@@ -83,14 +93,14 @@ def download(repo, revision, entry, destination):
 def main():
     MODELS.mkdir(parents=True, exist_ok=True)
     revisions = {}
-    for repo, folder in ((SD_MODEL, 'sd15'), (TRANSLATOR, 'translator')):
+    for repo, folder in ((SD_MODEL, SD_FOLDER), (TRANSLATOR, 'translator')):
         metadata = info(repo)
         revision = metadata['sha']
         revisions[folder] = revision
         selected_files = []
         for entry in metadata['siblings']:
             name = entry['rfilename']
-            if folder == 'sd15':
+            if folder == SD_FOLDER:
                 selected = name in ('README.md', 'model_index.json') or name.endswith('.fp16.safetensors') or name.endswith('/config.json') or name.startswith(('tokenizer/', 'feature_extractor/', 'scheduler/'))
             else:
                 selected = name.endswith(('.json', '.spm', '.safetensors')) or name in ('pytorch_model.bin', 'README.md')
@@ -101,13 +111,15 @@ def main():
             download(repo, revision, entry, MODELS / folder)
         with ThreadPoolExecutor(max_workers=3) as pool:
             list(pool.map(fetch_entry, selected_files))
-    required = [MODELS / 'sd15' / 'unet' / 'diffusion_pytorch_model.fp16.safetensors',
-                MODELS / 'sd15' / 'vae' / 'diffusion_pytorch_model.fp16.safetensors',
+    required = [MODELS / SD_FOLDER / 'unet' / 'diffusion_pytorch_model.fp16.safetensors',
+                MODELS / SD_FOLDER / 'vae' / 'diffusion_pytorch_model.fp16.safetensors',
                 MODELS / 'translator' / 'config.json']
     if not all(p.is_file() for p in required):
         raise RuntimeError('Model download is incomplete; run setup again.')
     download_cutout()
-    (MODELS / 'ready.json').write_text(json.dumps({'model': SD_MODEL, 'translator': TRANSLATOR, 'revisions': revisions, 'foreground':'U2NetP'}), encoding='utf-8')
+    manifest = MODELS / 'ready.tmp'
+    manifest.write_text(json.dumps({'model': SD_MODEL, 'folder':SD_FOLDER, 'label':'DreamShaper 8', 'translator': TRANSLATOR, 'revisions': revisions, 'foreground':'U2NetP'}), encoding='utf-8')
+    manifest.replace(MODELS / 'ready.json')
     print('Local AI model files are ready. No API key is needed.', flush=True)
 
 if __name__ == '__main__':

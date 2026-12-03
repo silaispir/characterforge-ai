@@ -12,7 +12,7 @@ const importer = await readFile(new URL('../unity/Editor/CharacterForgeImporter.
 const animationImporter = await readFile(new URL('../unity/Editor/CharacterForgeAnimation.cs', import.meta.url), 'utf8');
 const MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
 const KEY = process.env.OPENAI_API_KEY?.trim();
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png':'image/png' };
 const headers = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
@@ -39,7 +39,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.4.0', busy: generating,
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.5.0', busy: generating,
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel } }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {
@@ -90,7 +90,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       if (req.method === 'POST' && url.pathname === '/api/export') {
         const input = await body(req), out = validateExport(input);
         const folder = `Assets/CharacterForge/Characters/${out.slug}`;
-        const metadata = { schemaVersion: 1, name: out.brief.name, description: out.brief.description, style: out.brief.style, view: out.brief.view, palette: out.brief.palette, pixelsPerUnit: out.ppu, pivot: out.pivot, pivotX:out.pivotX, pivotY:out.pivotY, framing:out.framing, generation:out.generation, width: out.size, height: out.size, source: ['ai', 'import', 'demo'].includes(input.source) ? input.source : 'import', exportedAt: new Date().toISOString() };
+        const metadata = { schemaVersion: 1, name: out.brief.name, description: out.brief.description, style: out.brief.style, view: out.brief.view, palette: out.brief.palette, pixelsPerUnit: out.ppu, pivot: out.pivot, pivotX:out.pivotX, pivotY:out.pivotY, framing:out.framing, generation:out.generation, width: out.size, height: out.size, source: ['ai', 'import', 'demo', 'concept'].includes(input.source) ? input.source : 'import', exportedAt: new Date().toISOString() };
         const archive = createZip({
           [`${folder}/Character.png`]: out.png.bytes,
           [`${folder}/characterforge.json`]: JSON.stringify(metadata, null, 2),

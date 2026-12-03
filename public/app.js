@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
 let db, toastTimer, pendingDelete=null, connectionKnown=false, animator;
-const sourceLabels={demo:'Örnek karakter · AI üretimi değil',ai:'AI ile üretildi · Sonucu kontrol et',import:'İçe aktarılan PNG'};
+const sourceLabels={demo:'Kodla çizilmiş demo',concept:'Hazır konsept · AI çizimi',ai:'AI ile üretildi · Sonucu kontrol et',import:'İçe aktarılan PNG'};
 const styles={pixel:'PIXEL ART',painted:'BOYAMA',ink:'ÇİZGİ'};
 function toast(message,error=false){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').classList.toggle('error',error);$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,error?9000:5000);}
 function palette(){return [...document.querySelectorAll('.palette input')].map(i=>i.value);}
@@ -49,6 +49,12 @@ function render(){
 }
 function setStyle(style){state.style=style;render();}
 async function loadImage(data){const img=new Image();img.src=data;await img.decode();return img;}
+async function useConcept(){
+  if(state.busy)return;
+  const image=await loadImage('/art/luna-concept.png');if(state.busy)return;
+  state.image=image;state.source='concept';state.sourceWidth=image.width;state.sourceHeight=image.height;state.style=state.imageStyle='painted';state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;state.id=null;state.createdAt=null;state.model='ChatGPT · hazır konsept';state.generation=null;state.promptTruncated=false;
+  $('name').value='Luna — Ay Işığı Simyacısı';$('description').value='Yetişkin kadın orman simyacısı; gümüş saçlı, mor şapkalı, altın işlemeli mor deri tunikli, koyu pantolonlu ve uzun çizmeli. Kısa pelerini ve kemerinde turkuaz iksir şişeleri var. Önden, ayakta, kolları gövdeden ayrık nötr poz.';$('view').value='front';$('revision').value='';$('seed').value='';$('framing').value='original';animator.restore({count:8,fps:12,size:512,amount:.45,rig:{head:.25,hip:.53,arms:.25}});render();
+}
 function useSample(sample){
   if(state.busy)return;
   animator?.restore();
@@ -66,6 +72,7 @@ async function connection(showResult=false){
   $('generation-note').textContent=local?'Yerel model: API anahtarı ve üretim ücreti yok. Bilgisayarında çalışır.':'Her üretim bir görsel oluşturur. OpenAI API kullanımı ücretlidir.';
   try{const res=await fetch('/api/status');if(!res.ok)throw new Error();const data=await res.json();const active=data.providers?.[state.provider]||data;state.configured=active.configured;connectionKnown=true;
     $('latest-button').hidden=!data.providers?.local?.hasLatest;
+    $('art-model-note').hidden=!local;$('art-model-note').textContent=active.artUpgrade?'Şu an temel SD 1.5 kurulu. Çizim modelini DreamShaper 8’e yükseltmek için npm run setup:local çalıştır. Hazır konsept, bu motorun çıktısı değildir.':`Çizim motoru: ${active.model}. Hazır konseptten farklı sonuçlar üretir.`;
     $('connection-text').textContent=state.configured?(local?'Yerel AI · Ücretsiz':'OpenAI API · Ücretli'):(local?'Yerel model kurulumu gerekli':'OpenAI API bağlı değil');$('connection-button').classList.toggle('ready',state.configured);
     $('generate-label').textContent=state.configured?'Karakter oluştur':local?'Ücretsiz motoru kur':'AI bağlantısını kur';
     $('connection-result').textContent=showResult?(state.configured?`Bağlantı hazır. Model: ${active.model}`:local?'Yerel modelin kurulumu henüz tamamlanmadı. npm run setup:local komutunu çalıştır.':'Henüz API anahtarı bulunamadı. .env dosyasını kaydedip sunucuyu yeniden başlat.') : '';
@@ -95,10 +102,10 @@ async function generate(edit=false){
     const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'Karakter üretilemedi.');
     const image=await loadImage(result.image);state.image=image;state.imageStyle=data.style;state.source='ai';state.sourceWidth=image.width;state.sourceHeight=image.height;state.sampleId=null;state.flip=false;state.zoom=1;state.id=null;state.createdAt=result.createdAt;state.model=result.model;
-    state.generation=result.generation||null;state.promptTruncated=Boolean(result.promptTruncated);$('revision').value='';render();
+    state.generation=result.generation||null;state.promptTruncated=Boolean(result.promptTruncated);$('revision').value='';animator.restore();render();
     try{await saveCharacter(false);toast('Karakterin hazır ve koleksiyonuna kaydedildi.');}catch{toast('Karakterin hazır. Tarayıcıya kaydedilemedi; PNG olarak indirerek yedekle.',true);}
   }catch(error){toast(error.message||'Üretim tamamlanamadı. İnternet bağlantını kontrol et.',true);}
-  finally{clearInterval(timer);busy(false);}
+  finally{clearInterval(timer);busy(false);animator.refresh();}
 }
 function openDb(){return new Promise((resolve,reject)=>{const request=indexedDB.open('characterforge',1);request.onupgradeneeded=()=>request.result.createObjectStore('characters',{keyPath:'id'});request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
 async function dbOperation(mode,operation){
@@ -181,7 +188,7 @@ $('latest-button').addEventListener('click',async()=>{
     $('name').value=result.brief.name;$('description').value=result.brief.description;$('view').value=result.brief.view;$('revision').value='';document.querySelectorAll('.palette input').forEach((el,i)=>el.value=result.brief.palette[i]);render();toast('Son yerel üretim atölyeye açıldı. Kaydet veya Unity paketi olarak indir.');
   }catch(error){toast(error.message||'Son üretim açılamadı.',true);}
 });
-$('new-button').addEventListener('click',()=>{if(state.busy)return;useSample(SAMPLES[0]);$('name').value='Yeni karakter';$('description').value='';render();$('description').focus();toast('Yeni tasarım açıldı. Önizlemede başlangıç örneği gösteriliyor.');});
+$('new-button').addEventListener('click',async()=>{if(state.busy)return;await useConcept();$('name').value='Yeni karakter';$('description').value='';render();$('description').focus();toast('Yeni tasarım açıldı. Önizlemede hazır konsept gösteriliyor.');});
 $('reference-input').addEventListener('change',e=>importPng(e.target.files[0],true));$('clear-reference').addEventListener('click',()=>{state.reference=null;$('reference-input').value='';render();});
 $('import-button').addEventListener('click',()=>{if(!state.busy){$('import-input').value='';$('import-input').click();}});$('import-input').addEventListener('change',e=>importPng(e.target.files[0]));
 $('zoom-out').addEventListener('click',()=>{state.zoom=Math.max(.5,state.zoom-.25);render();});$('zoom-in').addEventListener('click',()=>{state.zoom=Math.min(2,state.zoom+.25);render();});$('zoom-reset').addEventListener('click',()=>{state.zoom=1;render();});$('flip-button').addEventListener('click',()=>{state.flip=!state.flip;render();});
@@ -192,5 +199,7 @@ $('cancel-delete').addEventListener('click',()=>$('confirm-dialog').close());$('
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!document.querySelector('dialog[open]')){e.preventDefault();generate();}});
 window.addEventListener('beforeunload',e=>{if(state.busy){e.preventDefault();e.returnValue='';}});
 animator=createAnimationEditor({source:()=>{if(state.image)refreshBounds();return {image:state.image,bounds:state.bounds||{x:0,y:0,width:state.sourceWidth,height:state.sourceHeight},flip:state.flip,pixel:state.imageStyle==='pixel',style:state.imageStyle,source:state.source};},toast,download,filename,brief,validBrief,isBusy:()=>state.busy});
-useSample(SAMPLES[0]);connection();
+const conceptButton=document.createElement('button');conceptButton.className='concept-card';conceptButton.innerHTML='<img src="/art/luna-concept.png" alt="Luna profesyonel karakter konsepti"><span><strong>Luna · Konsept çizim</strong><small>Hazır AI çizimi · Yerel motor çıktısı değildir</small></span>';
+conceptButton.addEventListener('click',()=>useConcept().catch(()=>toast('Konsept açılamadı.',true)));$('sample-grid').before(conceptButton);
+await useConcept();connection();
 try{db=await openDb();await updateCount();}catch{toast('Bu tarayıcıda yerel kayıt kapalı. Karakterlerini PNG olarak indirebilirsin.',true);}

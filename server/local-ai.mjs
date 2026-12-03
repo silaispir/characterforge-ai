@@ -8,12 +8,12 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const python = resolve(root, '.local', 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const progressPath = resolve(root, '.local/progress.json');
 export async function localStatus() {
-  let installed = false, ready = false, progress = null, hasLatest = false;
+  let installed = false, ready = false, progress = null, hasLatest = false, manifest = {};
   try { await access(python); installed = true; } catch {}
-  try { await access(resolve(root, '.local/models/ready.json')); await access(resolve(root, '.local/models/u2netp.onnx')); const runtime=JSON.parse(await readFile(resolve(root, '.local/runtime-ready.json'),'utf8')); ready = installed && Boolean(runtime.onnx); } catch {}
+  try { manifest=JSON.parse(await readFile(resolve(root, '.local/models/ready.json'),'utf8')); await access(resolve(root, '.local/models/u2netp.onnx')); const runtime=JSON.parse(await readFile(resolve(root, '.local/runtime-ready.json'),'utf8')); ready = installed && Boolean(runtime.onnx); } catch {}
   try { progress = JSON.parse(await readFile(progressPath, 'utf8')); } catch {}
   try { await access(resolve(root, '.local/latest.png')); await access(resolve(root, '.local/latest.json')); hasLatest = true; } catch {}
-  return { configured: ready, installed, model: 'Stable Diffusion 1.5 · local', progress, hasLatest };
+  return { configured: ready, installed, model: manifest.folder==='dreamshaper8'?'DreamShaper 8 · local':'Stable Diffusion 1.5 · local', artUpgrade:manifest.folder!=='dreamshaper8', progress, hasLatest };
 }
 export async function readLatestLocal() {
   try {

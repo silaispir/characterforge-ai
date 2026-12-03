@@ -18,24 +18,4 @@ export function motion(clip, phase, amount=0.65) {
 export function framePlan(count=8,size=256) {
   return CLIPS.map((id,row)=>({id,loop:id!=='jump',frames:Array.from({length:count},(_,index)=>({index,x:index*size,y:row*size,width:size,height:size,phase:index/(id==='jump'?count-1:count)}))}));
 }
-export function renderFrame(target,image,bounds,settings,clip,phase,{flip=false,pixel=false,guides=false}={}) {
-  const size=target.width,c=target.getContext('2d'),r=rigRegions(bounds,settings.rig),m=motion(clip,phase,settings.amount);
-  c.clearRect(0,0,size,size);c.imageSmoothingEnabled=!pixel;
-  // Fixed framing for every pose and clip, with headroom for raised limbs/jumps.
-  const scale=Math.min(size*.58/bounds.width,size*.62/bounds.height);
-  c.save();if(flip){c.translate(size,0);c.scale(-1,1);}c.translate(size*.5,size*.8+m.y*size);c.scale(scale,scale);c.translate(-bounds.x-bounds.width/2,-bounds.y-bounds.height);
-  const part=(rect)=>c.drawImage(image,rect.x,rect.y,rect.width,rect.height,rect.x,rect.y,rect.width,rect.height);
-  const rotate=(x,y,angle,draw)=>{c.save();c.translate(x,y);c.rotate(angle);c.translate(-x,-y);draw();c.restore();};
-  const hipY=r.leftLeg.y,center=bounds.x+bounds.width/2;
-  rotate(center,hipY,m.lean,()=>{
-    for(const side of ['left','right']){
-      const thigh=r[side+'Leg'],shin=r[side+'Shin'],px=thigh.x+thigh.width/2;
-      rotate(px,hipY,m[side+'Leg'],()=>{part(thigh);rotate(px,shin.y,m[side+'Shin'],()=>part(shin));});
-    }
-    part(r.body);
-    for(const side of ['left','right']){const arm=r[side+'Arm'];rotate(side==='left'?arm.x+arm.width:arm.x,arm.y,m[side+'Arm'],()=>part(arm));}
-    rotate(center,r.body.y,m.head,()=>part(r.head));
-  });
-  if(guides){c.strokeStyle='#caff79';c.lineWidth=1.5/scale;c.setLineDash([4/scale,3/scale]);for(const p of Object.values(r))c.strokeRect(p.x,p.y,p.width,p.height);}
-  c.restore();
-}
+export { renderMeshFrame as renderFrame } from './mesh.js';

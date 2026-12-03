@@ -51,7 +51,7 @@ def translate(texts):
 def main():
     import torch
     from PIL import Image
-    from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline, EulerDiscreteScheduler
+    from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline, DPMSolverMultistepScheduler
     from segment import cutout, pixelize
     from prompting import make_prompt, neutralize_translation
     payload = json.load(sys.stdin)
@@ -68,10 +68,15 @@ def main():
     conservative = device == 'cpu' or any(s in gpu_name for s in ('1650', '1660'))
     dtype = torch.float32 if conservative else torch.float16
     progress('Yerel model yükleniyor')
+    manifest = json.loads((MODELS / 'ready.json').read_text(encoding='utf-8'))
+    model_folder = manifest.get('folder', 'sd15')
+    if model_folder not in ('sd15', 'dreamshaper8'):
+        raise RuntimeError('Unknown local model folder.')
+    model_label = 'DreamShaper 8' if model_folder == 'dreamshaper8' else 'Stable Diffusion 1.5'
     pipeline_type = StableDiffusionImg2ImgPipeline if reference else StableDiffusionPipeline
-    pipe = pipeline_type.from_pretrained(str(MODELS / 'sd15'), variant='fp16',
+    pipe = pipeline_type.from_pretrained(str(MODELS / model_folder), variant='fp16',
             torch_dtype=dtype, use_safetensors=True, local_files_only=True)
-    pipe.scheduler = EulerDiscreteScheduler.from_config(pipe.scheduler.config)
+    pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config, algorithm_type='dpmsolver++', use_karras_sigmas=True)
     pipe.enable_vae_slicing()
     if device == 'cuda':
         if conservative:
@@ -119,7 +124,7 @@ def main():
     image.save(buffer, format='PNG')
     progress('Tamamlandı', total_steps, total_steps)
     print(json.dumps({'image': 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode(),
-                      'model': 'Stable Diffusion 1.5 · local', 'seed': seed,
+                      'model': model_label + ' · local', 'seed': seed,
                       'device': gpu_name, 'translatedPrompt': translated, 'usedPrompt':prompt,
                       'promptTruncated':prompt_info['truncated'], 'promptTokens':prompt_info['tokens'],
                       'generation':{'seed':seed,'steps':steps,'strength':strength}}, ensure_ascii=True))

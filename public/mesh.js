@@ -1,0 +1,84 @@
+// A continuous textured mesh: shared vertices prevent gaps between body regions.
+const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+const mix=(a,b,t)=>a+(b-a)*t;
+const rotate=(p,o,a)=>({x:o.x+(p.x-o.x)*Math.cos(a)-(p.y-o.y)*Math.sin(a),y:o.y+(p.x-o.x)*Math.sin(a)+(p.y-o.y)*Math.cos(a)});
+export function solveTwoBone(root,target,upper,lower,direction=1){
+  const dx=target.x-root.x,dy=target.y-root.y,raw=Math.hypot(dx,dy),d=Math.max(1e-8,Math.min(raw,upper+lower));
+  const ux=raw>1e-8?dx/raw:0,uy=raw>1e-8?dy/raw:1;
+  const along=(upper*upper-lower*lower+d*d)/(2*d),height=Math.sqrt(Math.max(0,upper*upper-along*along));
+  return {joint:{x:root.x+ux*along-uy*height*direction,y:root.y+uy*along+ux*height*direction},end:{x:root.x+ux*d,y:root.y+uy*d}};
+}
+function bone(a,b,c,d){const x=b.x-a.x,y=b.y-a.y,u=d.x-c.x,v=d.y-c.y,len=x*x+y*y,co=(u*x+v*y)/len,si=(v*x-u*y)/len;return [co,si,-si,co,c.x-co*a.x+si*a.y,c.y-si*a.x-co*a.y];}
+function apply(m,p){return {x:m[0]*p.x+m[2]*p.y+m[4],y:m[1]*p.x+m[3]*p.y+m[5]};}
+export function skinWeights(x,y,rig){
+  const legs=smooth(rig.hip-.035,rig.hip+.1,y)*smooth(.08,.3,x)*(1-smooth(.7,.92,x)),head=(1-smooth(rig.head-.025,rig.head+.065,y))*(1-legs),upper=Math.max(0,1-legs-head);
+  const leftArm=upper*(1-smooth(rig.arms-.03,rig.arms+.15,x)),rightArm=upper*smooth(1-rig.arms-.15,1-rig.arms+.03,x);
+  const lowerArm=smooth(rig.head+(rig.hip-rig.head)*.38,rig.head+(rig.hip-rig.head)*.68,y);
+  const right=smooth(.45,.55,x),shin=smooth((1+rig.hip)/2-.06,(1+rig.hip)/2+.06,y);
+  return [head,Math.max(0,upper-leftArm-rightArm),leftArm*(1-lowerArm),leftArm*lowerArm,rightArm*(1-lowerArm),rightArm*lowerArm,legs*(1-right)*(1-shin),legs*(1-right)*shin,legs*right*(1-shin),legs*right*shin];
+}
+export function poseMatrices(clip,phase,amount,rig){
+  const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;
+  const center={x:.5,y:rig.hip};let rootX=.0015*s*a,rootY=.003*(1-c)*a,lean=.008*s*a,arm=.018*s*a,lift=0,crouch=0;
+  if(clip==='walk'){rootY=.004*(1-Math.cos(t*Math.PI*4))*a;lean=.012*s*a;arm=.12*s*a;}
+  if(clip==='jump'){
+    const ease=x=>x*x*(3-2*x);
+    rootX=0;lean=0;
+    if(t<.18)crouch=.028*ease(t/.18);
+    else if(t<.4)crouch=mix(.028,-.12,ease((t-.18)/.22));
+    else if(t<.7)crouch=mix(-.12,-.09,ease((t-.4)/.3));
+    else if(t<.88)crouch=mix(-.09,.022,ease((t-.7)/.18));
+    else crouch=.022*(1-ease((t-.88)/.12));
+    rootY=crouch*a;lift=Math.max(0,-rootY);arm=-.2*Math.sin(Math.PI*t)*a;
+  }
+  const body=[Math.cos(lean),Math.sin(lean),-Math.sin(lean),Math.cos(lean),0,0];
+  body[4]=center.x+rootX-body[0]*center.x-body[2]*center.y;body[5]=center.y+rootY-body[1]*center.x-body[3]*center.y;
+  const neck={x:.5,y:rig.head+.03},headEnd={x:.5,y:rig.head-.1},n=apply(body,neck),head=bone(neck,headEnd,n,rotate(apply(body,headEnd),n,-lean*.6));
+  const matrices=[head,body],feet=[];
+  for(const side of [0,1]){
+    const mirror=x=>side?1-x:x;
+    const shoulder={x:mirror(rig.arms+.04),y:rig.head+.035},elbow={x:mirror(rig.arms*.63),y:(rig.head+rig.hip)/2},wrist={x:mirror(rig.arms*.35),y:rig.hip-.015};
+    const sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,side?-arm:arm),hand=rotate(rotate(apply(body,wrist),sh,side?-arm:arm),el,(side?1:-1)*Math.abs(arm)*.35);
+    matrices.push(bone(shoulder,elbow,sh,el),bone(elbow,wrist,el,hand));
+  }
+  for(const side of [0,1]){
+    const hip={x:side?.63:.37,y:rig.hip},knee={x:hip.x,y:(1+rig.hip)/2},foot={x:hip.x,y:1},h=apply(body,hip);
+    const swing=clip==='walk'?Math.max(0,side?-s:s)**2:0;
+    const target={x:foot.x+(clip==='walk'?.012*s*a:0),y:1-.035*swing*a-lift};
+    const ik=solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1);
+    matrices.push(bone(hip,knee,h,ik.joint),bone(knee,foot,ik.joint,ik.end));feet.push(ik.end);
+  }
+  return {matrices,feet};
+}
+export function deformPoint(x,y,weights,matrices){let px=0,py=0;for(let i=0;i<weights.length;i++){const m=matrices[i],w=weights[i];px+=w*(m[0]*x+m[2]*y+m[4]);py+=w*(m[1]*x+m[3]*y+m[5]);}return {x:px,y:py};}
+
+let renderer;
+function createRenderer(){
+  const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:true,antialias:false});
+  if(!gl)return null;
+  function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error('Animation shader failed');return s;}
+  const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,'attribute vec2 position; attribute vec2 uv; varying vec2 tex; void main(){gl_Position=vec4(position,0.,1.);tex=uv;}'));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,'precision mediump float; uniform sampler2D image; varying vec2 tex; void main(){gl_FragColor=texture2D(image,tex);}'));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error('Animation program failed');gl.useProgram(program);
+  const pos=gl.createBuffer(),uv=gl.createBuffer(),index=gl.createBuffer(),texture=gl.createTexture();
+  for(const [name,buffer] of [['position',pos],['uv',uv]]){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);}
+  gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.disable(gl.DEPTH_TEST);
+  const cols=24,rows=40,indices=[];
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const i=y*(cols+1)+x;indices.push(i,i+1,i+cols+1,i+1,i+cols+2,i+cols+1);}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
+  return {canvas,gl,pos,uv,texture,cols,rows,indexCount:indices.length,image:null,key:null,vertices:null};
+}
+export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=false,pixel=false,guides=false}={}){
+  if(renderer===undefined)renderer=createRenderer();
+  const size=target.width,ctx=target.getContext('2d');ctx.clearRect(0,0,size,size);
+  if(!renderer||renderer.gl.isContextLost()){ctx.drawImage(image,0,0,size,size);target.dataset.renderer='unavailable';return;}
+  target.dataset.renderer='mesh';const r=renderer,{gl}=r,rig=settings.rig;
+  if(r.image!==image){gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);r.image=image;r.key=null;}
+  const key=JSON.stringify([bounds,rig]);
+  if(r.key!==key){r.key=key;r.vertices=[];const coords=[];for(let y=0;y<=r.rows;y++)for(let x=0;x<=r.cols;x++){const u=x/r.cols,v=y/r.rows;r.vertices.push({x:u,y:v,w:skinWeights(u,v,rig)});coords.push((bounds.x+u*bounds.width)/image.width,(bounds.y+v*bounds.height)/image.height);}gl.bindBuffer(gl.ARRAY_BUFFER,r.uv);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(coords),gl.STATIC_DRAW);}
+  const pose=poseMatrices(clip,phase,settings.amount,rig),scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
+  const points=r.vertices.map(p=>deformPoint(p.x,p.y,p.w,pose.matrices)),positions=new Float32Array(points.length*2);
+  points.forEach((p,i)=>{let x=size*.5+(p.x-.5)*w;const y=size*.84+(p.y-1)*h;if(flip)x=size-x;positions[i*2]=x/size*2-1;positions[i*2+1]=1-y/size*2;});
+  if(r.canvas.width!==size){r.canvas.width=r.canvas.height=size;gl.viewport(0,0,size,size);}
+  gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,pixel?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,pixel?gl.NEAREST:gl.LINEAR);
+  gl.bindBuffer(gl.ARRAY_BUFFER,r.pos);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);ctx.drawImage(r.canvas,0,0);ctx.imageSmoothingEnabled=!pixel;
+  if(guides){ctx.strokeStyle='#caff7970';ctx.lineWidth=.6;ctx.beginPath();for(let y=0;y<=r.rows;y+=4)for(let x=0;x<=r.cols;x++){const i=y*(r.cols+1)+x,p=points[i];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(x===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}for(let x=0;x<=r.cols;x+=3)for(let y=0;y<=r.rows;y++){const p=points[y*(r.cols+1)+x];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(y===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();}
+}

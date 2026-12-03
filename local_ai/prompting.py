@@ -2,15 +2,15 @@
 import re
 
 STYLES = {
-    'pixel': 'chibi fantasy illustration, clear face',
-    'painted': 'stylized game illustration, clean anatomy',
-    'ink': 'clean lineart, flat cel shading',
+    'pixel': 'professional pixel game character, clear silhouette',
+    'painted': 'professional game concept art, polished cel shading',
+    'ink': 'professional ink illustration, precise lineart, cel shading',
 }
 VIEWS = {'front': 'front view', 'side': 'side view facing right', 'threequarter': 'three quarter view'}
 COLORS = {'purple':(145,90,210), 'teal':(50,185,170), 'gold':(225,180,80),
           'green':(70,145,75), 'blue':(60,105,195), 'red':(185,60,65),
           'pink':(220,135,175), 'black':(30,30,40), 'white':(235,235,240), 'brown':(125,85,50)}
-NEGATIVE = 'text, watermark, signature, logo, circle, halo, emblem, poster, scenery, landscape, grid, graph paper, checkered background, voxel, mosaic, cropped, extra limbs, deformed hands, blurry'
+NEGATIVE = 'worst quality, low quality, bad anatomy, deformed, extra limbs, extra fingers, missing fingers, fused fingers, text, watermark, signature, logo, cropped, out of frame, duplicate, multiple views, background, scenery, circle, halo, blurry, childish, clipart'
 
 def neutralize_translation(text, source):
     # Turkish does not encode gender in third-person pronouns. Do not introduce a
@@ -34,7 +34,7 @@ def make_prompt(description, revision, style, view, palette, tokenizer):
     for color in palette[:2]:
         rgb = tuple(int(color[i:i+2], 16) for i in (1,3,5))
         names.append(min(COLORS, key=lambda name:sum((a-b)**2 for a,b in zip(rgb,COLORS[name]))))
-    suffix = f"full body, solo, plain white background, {STYLES[style]}, {VIEWS[view]}, {' and '.join(names)}"
+    suffix = f"full body, solo, standing, arms apart, feet visible, white background, {STYLES[style]}, {VIEWS[view]}, {' and '.join(names)}"
     available = max(0, limit-count(suffix)-4)
     change = fit(revision, min(24, available)) if revision else ''
     visual = fit(description, available-count(change)-(2 if change else 0))

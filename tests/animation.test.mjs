@@ -28,10 +28,12 @@ test('atlas layout keeps rows and phase sampling consistent across clips',()=>{
 test('animation export preserves exact frame order, timing, pivot and package paths',()=>{
   const input=payload(),out=validateAnimation(input),files=animationFiles(out,'test importer');
   const meta=JSON.parse(files['Assets/CharacterForge/Characters/Animated-hero/animation-set.json']);
-  assert.equal(meta.fps,12);assert.equal(meta.pivotY,.2);assert.equal(meta.method,'procedural-cutout');assert.equal(meta.clips[2].loop,false);
+  assert.equal(meta.fps,12);assert.equal(meta.pivotY,.16);assert.equal(meta.method,'continuous-mesh');assert.equal(meta.clips[2].loop,false);
   assert.equal(meta.clips[1].frames[7],'Animations/walk/Frame_007.png');assert.equal(Object.keys(files).filter(p=>p.includes('/Frame_')).length,24);
   assert.deepEqual(files['Assets/CharacterForge/Characters/Animated-hero/Animations/idle/Frame_000.png'],Buffer.from(input.clips[0].frames[0].split(',')[1],'base64'));
   assert.ok(createZip(files).length>1000);
+  const imported=JSON.parse(animationFiles(validateAnimation({...input,method:'sprite-sheet',pivotY:.5}),'test importer')['Assets/CharacterForge/Characters/Animated-hero/animation-set.json']);
+  assert.equal(imported.method,'sprite-sheet');assert.equal(imported.pivotY,.5);
   for(const change of [{frameSize:1024},{frameCount:30},{fps:0},{ppu:0},{sheet:png(128)},{clips:[]},{clips:[input.clips[1],input.clips[0],input.clips[2]]}])assert.throws(()=>validateAnimation({...input,...change}),e=>e.status===400);
   const wrong=structuredClone(input);wrong.clips[0].frames[0]=png(256);assert.throws(()=>validateAnimation(wrong),e=>e.status===400);
 });

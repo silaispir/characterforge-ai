@@ -2,7 +2,7 @@
 
 Unity için AI destekli, yerel çalışan 2D karakter atölyesi. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
-**v0.4:** Bekleme, yürüme ve zıplama için parçalı animasyon editörü, sprite sheet ve Unity animasyon paketi eklendi. [Animasyon kullanımı ve sınırları](ANIMATION.md).
+**v0.5:** Ayrıntılı hazır Luna konsepti, kesintisiz ağ animasyonu, ayak hedefleme, gerçek sprite sheet içe aktarma ve 512 piksel animasyon çıktısı. Yeni kurulum DreamShaper 8 profilini kullanır. [Animasyon, kalite ve mevcut sınırlar](ANIMATION.md).
 
 ## Başlat
 
@@ -42,7 +42,7 @@ npm start
 
 Atölyede **Bu bilgisayarda · Ücretsiz** motorunu seç. API anahtarı veya ücretli hesap gerekmez. PyTorch ve model dosyaları birkaç GB indirir; kurulum bağlantıya göre uzun sürebilir. Yaklaşık 15 GB boş alan ayırmak uygundur. Modeller ve izole Python ortamı `.local/` altında tutulur ve GitHub’a gönderilmez. İndirme yarıda kesilirse aynı komutu tekrar çalıştır. Model indirmeleri kaldığı yerden devam eder ve sağlanan LFS SHA256 değerleri kontrol edilir.
 
-Stable Diffusion 1.5 512×512 görsel üretir. Türkçe metin Helsinki-NLP çeviri modeliyle **bilgisayarında** İngilizceye çevrilir. Kurulumdan sonra üretim sırasında modeller çevrimdışı yüklenir; metinler üçüncü taraf servise gönderilmez. Üretim başına API ücreti yoktur; elektrik, RAM ve GPU kullanılır.
+Yeni kurulum DreamShaper 8 ile 512×512 görsel üretir. Eski kurulumlarda temel Stable Diffusion 1.5, yükseltme tamamlanana kadar kullanılabilir. Türkçe metin Helsinki-NLP çeviri modeliyle **bilgisayarında** İngilizceye çevrilir. Kurulumdan sonra üretim sırasında modeller çevrimdışı yüklenir; metinler üçüncü taraf servise gönderilmez. Üretim başına API ücreti yoktur; elektrik, RAM ve GPU kullanılır. Bu oturumda yeni model indirmesi ağ engeline takıldı; bu bilgisayarda DreamShaper çıktısı henüz doğrulanmadı. Hazır Luna konsepti sohbet içinde oluşturulmuştur; yerel motorun çıktısı değildir.
 
 GTX 1650 / 1660 kartlarında tam hassasiyet ve katman bazında CPU offload kullanılır. Bu düşük VRAM kullanımını önceler ve yavaş olabilir. Her işten sonra Python süreci kapanarak GPU belleğini serbest bırakır. Varsayılan 24 adım; arayüzden 16 / 24 / 32 seçilebilir. Arayüzden adım gönderilmeyen API çağrılarında `.env` içindeki `LOCAL_AI_STEPS=8`–`40` kullanılır.
 
@@ -75,7 +75,7 @@ OpenAI anahtarı yalnızca **OpenAI API · Ücretli** motoru için gereklidir. �
 
 Paket bir `.unitypackage` değildir; klasör olarak kopyalanır. C# importer yalnızca `Assets/CharacterForge/Characters/` altındaki `Character.png` dosyalarını işler. Aynı karakter adıyla dışa aktarılan paket aynı klasör yolunu kullanır; yeni sürümü ayrı saklamak için karakter adını değiştir. İlk aktarımda script ve sprite derleme sırasından dolayı yeniden içe aktarma gerekir.
 
-**Sınırlar:** Sağdaki tek kare paketi animasyon içermez; animasyon paketi ayrı editörden indirilir. Hareket, kaynak görselin parçalarından oluşturulur; AI ile yeni poz çizimi yapılmaz. 3D model, Unity kemik rig varlığı, collider veya oyun hareket kodu üretilmez. Yerel Pixel Art çıktısı 64×64 ızgaraya ve 24 renge dönüştürülür; bu, elle hazırlanmış piksel çizim kalitesini garanti etmez. C# araçları Unity Editor içinde henüz çalıştırılmadı; hedef projede doğrulanmalı. Alt kenar pivotunda kaynak görselin şeffaf boşlukları konumu etkiler; görselin tabanı seçeneği alfa sınırına göre hizalar. Kırpma ve yatay çevirme kaynak pikselleri değiştirmeden kaydedilir; koleksiyondan açınca geri alınabilir.
+**Sınırlar:** Sağdaki tek kare paketi animasyon içermez; animasyon paketi ayrı editörden indirilir. Hareket, kesintisiz ağ deformasyonu veya içe aktarılan karelerle oluşturulur; AI ile yeni poz çizimi yapılmaz. 3D model, Unity kemik rig varlığı, collider veya oyun hareket kodu üretilmez. Yerel Pixel Art çıktısı 64×64 ızgaraya ve 24 renge dönüştürülür; bu, elle hazırlanmış piksel çizim kalitesini garanti etmez. C# araçları Unity Editor içinde henüz çalıştırılmadı; hedef projede doğrulanmalı. Alt kenar pivotunda kaynak görselin şeffaf boşlukları konumu etkiler; görselin tabanı seçeneği alfa sınırına göre hizalar. Kırpma ve yatay çevirme kaynak pikselleri değiştirmeden kaydedilir; koleksiyondan açınca geri alınabilir.
 
 Koleksiyon yalnızca kullanılan tarayıcı ve adres için geçerlidir; tarayıcı verilerini temizlemek kayıtları siler. Önemli tasarımları PNG/ZIP olarak yedekle. Yeni karakter veya örnek seçmeden önce mevcut çalışmanı kaydet.
 
@@ -88,7 +88,7 @@ npm test
 
 Testler: betimleme doğrulama, PNG boyutu, ZIP CRC/binary bütünlüğü, Unity metadata, HTTP istek işleyicisi, çapraz kaynak istek engeli ve API anahtarı eksikliği. Üretim/düzenleme bağlantısı sahte servis yanıtlarıyla test edilir; gerçek API üretimi test sırasında çağrılmaz. HTTP testleri ağ soketi açmadan gerçek istek işleyicisini çalıştırır.
 
-On yedi Node testi ve altı Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
+Yirmi iki Node testi ve altı Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
 
 ## Mimari
 
