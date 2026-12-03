@@ -12,6 +12,7 @@
 .animation-editor label{margin-top:14px;font-size:.8rem}
 .animation-editor input[type=range]{width:100%;padding:0;height:22px;border:0;accent-color:#ba9af4;background:transparent}
 .animation-editor output{float:right;color:#c6b0ee;font-size:.75rem}
+.power-controls input[type=color]{height:38px;width:100%;padding:3px}.power-controls .guide-toggle{margin:12px 0 0}.power-controls .guide-toggle input{width:16px;height:16px}.power-controls select{margin-bottom:6px}
 .animation-note{padding:12px;border-left:2px solid #ae89e0;background:#1c1924;border-radius:0 8px 8px 0}
 .animation-editor .unity-button{width:100%;font-size:.85rem}
 .animation-editor .plain-button{width:100%}

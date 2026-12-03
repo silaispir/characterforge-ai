@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';
 import {Readable} from 'node:stream';
-import {DEFAULT_RIG,rigRegions,motion,framePlan} from '../public/animation.js';
+import {DEFAULT_RIG,rigRegions,motion,framePlan,atlasLayout} from '../public/animation.js';
 import {validateAnimation,animationFiles} from '../server/animation.mjs';
 import {crc32,createZip} from '../server/zip.mjs';
 import {createServer} from '../server/index.mjs';
@@ -23,7 +23,9 @@ test('looping motion closes, jump lands and zero strength keeps every pose still
   const pose=motion('walk',.25);assert.ok(pose.leftLeg>0&&pose.rightLeg<0);assert.ok(motion('jump',.5).y<0);
 });
 test('atlas layout keeps rows and phase sampling consistent across clips',()=>{
-  const clips=framePlan(12,256);assert.equal(clips.length,3);assert.equal(clips[1].frames[11].x,2816);assert.equal(clips[2].frames[0].y,512);assert.equal(clips[2].frames[11].phase,1);assert.equal(clips[0].frames[11].phase,11/12);assert.equal(clips[2].loop,false);
+  const clips=framePlan(12,256);assert.equal(clips.length,4);assert.equal(clips[1].frames[11].x,2816);assert.equal(clips[2].frames[0].y,512);assert.equal(clips[2].frames[11].phase,1);assert.equal(clips[0].frames[11].phase,11/12);assert.equal(clips[2].loop,false);assert.equal(clips[3].loop,false);
+  assert.deepEqual(atlasLayout(16,512),{columns:8,rowsPerClip:2,width:4096,height:4096});
+  const hd=framePlan(16,512);assert.equal(hd[3].frames[15].x,3584);assert.equal(hd[3].frames[15].y,3584);assert.equal(hd[3].frames[15].phase,1);
 });
 test('animation export preserves exact frame order, timing, pivot and package paths',()=>{
   const input=payload(),out=validateAnimation(input),files=animationFiles(out,'test importer');
@@ -42,4 +44,9 @@ test('animation HTTP endpoint delivers a ZIP and rejects cross-origin requests',
   const send=(origin)=>new Promise(resolve=>{const req=Readable.from([Buffer.from(JSON.stringify(payload()))]);req.method='POST';req.url='/api/export-animation';req.headers={host:'127.0.0.1:4317','content-type':'application/json',...(origin?{origin}:{})};const res={headersSent:false,writeHead(status,headers){this.status=status;this.headers=headers;this.headersSent=true;},end(data){resolve({status:this.status,headers:this.headers,data});}};server.emit('request',req,res);});
   const denied=await send('https://example.org');assert.equal(denied.status,403);
   const ok=await send();assert.equal(ok.status,200);assert.equal(ok.headers['Content-Type'],'application/zip');assert.ok(ok.data.subarray(0,2).equals(Buffer.from('PK')));
+});
+test('HD sixteen-frame export packs four clips including a non-looping cast',()=>{
+  const input=payload(),frame=png(512);Object.assign(input,{frameSize:512,frameCount:16,fps:16,sheet:png(4096,4096),power:{type:'sera',color:'#9be38c',enabled:true},clips:['idle','walk','jump','cast'].map(id=>({id,frames:Array(16).fill(frame)}))});
+  const out=validateAnimation(input),meta=JSON.parse(animationFiles(out,'importer')['Assets/CharacterForge/Characters/Animated-hero/animation-set.json']);
+  assert.equal(meta.sheetColumns,8);assert.equal(meta.rowsPerClip,2);assert.equal(meta.clips[3].id,'cast');assert.equal(meta.clips[3].loop,false);assert.equal(meta.clips[3].frames.length,16);assert.equal(meta.power.type,'sera');
 });

@@ -66,7 +66,7 @@ public sealed class CharacterForgeAnimation : AssetPostprocessor
         AssetDatabase.CreateFolder(folder, Path.GetFileName(target));
         var controller = AnimatorController.CreateAnimatorControllerAtPath(target + "/Character.controller");
         var machine = controller.layers[0].stateMachine;
-        AnimatorState idle = null, walk = null, jump = null;
+        AnimatorState idle = null, walk = null, jump = null, cast = null;
         Sprite first = null;
         foreach (var item in settings.clips)
         {
@@ -92,6 +92,7 @@ public sealed class CharacterForgeAnimation : AssetPostprocessor
             if (item.id == "idle") idle = state;
             if (item.id == "walk") walk = state;
             if (item.id == "jump") jump = state;
+            if (item.id == "cast") cast = state;
         }
         if (idle == null || walk == null || jump == null) throw new InvalidDataException("Idle, walk and jump are required");
         machine.defaultState = idle;
@@ -101,6 +102,11 @@ public sealed class CharacterForgeAnimation : AssetPostprocessor
         var stopping = walk.AddTransition(idle); stopping.hasExitTime = false; stopping.duration = 0; stopping.AddCondition(AnimatorConditionMode.Less, .1f, "Speed");
         var jumping = machine.AddAnyStateTransition(jump); jumping.canTransitionToSelf = false; jumping.hasExitTime = false; jumping.duration = 0; jumping.AddCondition(AnimatorConditionMode.If, 0, "Jump");
         var landing = jump.AddTransition(idle); landing.hasExitTime = true; landing.exitTime = 1; landing.duration = 0;
+        if (cast != null) {
+            controller.AddParameter("Cast", AnimatorControllerParameterType.Trigger);
+            var casting = machine.AddAnyStateTransition(cast); casting.canTransitionToSelf = false; casting.hasExitTime = false; casting.duration = 0; casting.AddCondition(AnimatorConditionMode.If, 0, "Cast");
+            var recover = cast.AddTransition(idle); recover.hasExitTime = true; recover.exitTime = 1; recover.duration = 0;
+        }
         EditorUtility.SetDirty(controller);
         var go = new GameObject(settings.name ?? "Character");
         try {

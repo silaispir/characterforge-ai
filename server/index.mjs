@@ -12,7 +12,7 @@ const importer = await readFile(new URL('../unity/Editor/CharacterForgeImporter.
 const animationImporter = await readFile(new URL('../unity/Editor/CharacterForgeAnimation.cs', import.meta.url), 'utf8');
 const MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
 const KEY = process.env.OPENAI_API_KEY?.trim();
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png':'image/png' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png':'image/png', '.webp':'image/webp', '.gif':'image/gif' };
 const headers = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
@@ -39,7 +39,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.6.0', busy: generating,
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.7.0', busy: generating,
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel } }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {
@@ -82,7 +82,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
         } finally { generating = false; }
       }
       if (req.method === 'POST' && url.pathname === '/api/export-animation') {
-        const out=validateAnimation(await body(req, 32 * 1024 * 1024));
+        const out=validateAnimation(await body(req, 96 * 1024 * 1024));
         const archive=createZip(animationFiles(out,animationImporter));
         res.writeHead(200,{...headers,'Content-Type':'application/zip','Content-Disposition':`attachment; filename="${out.slug}-animation-unity.zip"`});
         return res.end(archive);

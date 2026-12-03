@@ -1,20 +1,21 @@
-import {DEFAULT_RIG,CLIPS,framePlan,renderFrame} from './animation.js';
+import {DEFAULT_RIG,CLIPS,framePlan,atlasLayout,renderFrame} from './animation.js';
 import {sheetRect,drawSheetFrame} from './sheet.js';
+import {POWER_COLORS,renderPower} from './powers.js';
 const $=id=>document.getElementById(id);
 export function createAnimationEditor({source,toast,download,filename,brief,validBrief,isBusy}){
   let playing=false,raf=null,start=0,frame=0,lastSource=null,lastFlip=null,sheet=null,revision=0;
   const canvas=$('animation-canvas');
-  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,stride:Number($('walk-stride').value)/100,rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
+  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,stride:Number($('walk-stride').value)/100,power:{type:$('power-profile').value,color:$('power-color').value,enabled:$('power-visible').checked},rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
   function syncMode(){
     $('sheet-clear').hidden=!sheet;$('animation-count').disabled=Boolean(sheet)||isBusy();
     for(const id of ['animation-amount','walk-stride','rig-head','rig-hip','rig-arms','rig-reset','rig-guides'])$(id).disabled=Boolean(sheet)||isBusy();
-    if(sheet)$('animation-count').value=$('sheet-columns').value;
+    if(sheet)$('animation-count').value=$('sheet-frame-count').value;
   }
   function renderTo(target,v,id,index,guides=false){
-    const s=source();
-    if(sheet){const row=v.spriteSheet.mapping[CLIPS.indexOf(id)];drawSheetFrame(target,sheet.image,v.spriteSheet.columns,v.spriteSheet.rows,row,index,s.flip);return;}
-    renderFrame(target,s.image,s.bounds,v,id,index/(id==='jump'?v.count-1:v.count),{flip:s.flip,pixel:s.pixel,guides});
-    if(target.dataset.renderer!=='mesh')throw new Error('Ağ animasyonu için tarayıcıda WebGL gerekli. Hazır sprite sheet karelerini kullanabilirsin.');
+    const s=source(),phase=index/((id==='jump'||id==='cast')?v.count-1:v.count);let anchors;
+    if(sheet){const row=v.spriteSheet.mapping[CLIPS.indexOf(id)];drawSheetFrame(target,sheet.image,v.spriteSheet.columns,v.spriteSheet.rows,row,index,s.flip,v.count);}
+    else{anchors=renderFrame(target,s.image,s.bounds,v,id,phase,{flip:s.flip,pixel:s.pixel,guides});if(target.dataset.renderer!=='mesh')throw new Error('Ağ animasyonu için tarayıcıda WebGL gerekli. Hazır sprite sheet karelerini kullanabilirsin.');}
+    if(id==='cast')renderPower(target,v.power,phase,anchors||{flip:s.flip});
   }
   function draw(){
     const s=source();if(!s.image)return;syncMode();const v=settings();frame=Math.min(frame,v.count-1);
@@ -27,11 +28,12 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
   function pause(){playing=false;if(raf!=null)cancelAnimationFrame(raf);raf=null;$('animation-play').textContent='Oynat';$('animation-play').setAttribute('aria-pressed','false');}
   function tick(now){
     const v=settings(),index=Math.floor((now-start)*v.fps/1000);
-    if(v.clip==='jump'&&index>=v.count){frame=v.count-1;draw();pause();return;}
+    if((v.clip==='jump'||v.clip==='cast')&&index>=v.count){frame=v.count-1;draw();pause();return;}
     frame=index%v.count;draw();if(playing)raf=requestAnimationFrame(tick);
   }
   $('animation-play').addEventListener('click',()=>{if(isBusy())return;if(playing){pause();return;}playing=true;start=performance.now()-(frame===settings().count-1?0:frame/settings().fps*1000);$('animation-play').textContent='Duraklat';$('animation-play').setAttribute('aria-pressed','true');raf=requestAnimationFrame(tick);});
-  for(const id of ['animation-clip','animation-fps','animation-count','animation-size','animation-amount','walk-stride','rig-head','rig-hip','rig-arms','rig-guides','sheet-columns','sheet-rows','sheet-idle','sheet-walk','sheet-jump','sheet-pivot'])$(id).addEventListener('input',()=>{pause();frame=0;draw();});
+  for(const id of ['animation-clip','animation-fps','animation-count','animation-size','animation-amount','walk-stride','power-color','power-visible','rig-head','rig-hip','rig-arms','rig-guides','sheet-columns','sheet-frame-count','sheet-rows','sheet-idle','sheet-walk','sheet-jump','sheet-cast','sheet-pivot'])$(id).addEventListener('input',()=>{pause();frame=0;draw();});
+  $('power-profile').addEventListener('change',()=>{$('power-color').value=POWER_COLORS[$('power-profile').value];$('animation-clip').value='cast';pause();frame=0;draw();});
   $('animation-frame').addEventListener('input',()=>{pause();frame=Number($('animation-frame').value);draw();});
   $('rig-reset').addEventListener('click',()=>{for(const [key,value] of Object.entries(DEFAULT_RIG))$(`rig-${key}`).value=value*100;pause();frame=0;draw();});
   async function loadSheet(data,name,token){
@@ -43,21 +45,20 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
   $('sheet-input').addEventListener('change',async e=>{
     const file=e.target.files[0];if(!file||isBusy())return;const token=++revision;
     try{if(file.size>8*1024*1024)throw new Error('Sprite sheet en fazla 8 MB olabilir.');const bytes=new Uint8Array(await file.arrayBuffer());if(![137,80,78,71,13,10,26,10].every((n,i)=>n===bytes[i]))throw new Error('Geçerli PNG gerekli.');
-      const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});await loadSheet(data,file.name,token);if(token===revision)toast('Orijinal animasyon kareleri açıldı. Üç klibin satırlarını eşleştir.');
+      const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});await loadSheet(data,file.name,token);if(token===revision)toast('Orijinal animasyon kareleri açıldı. Dört klibin başlangıç satırlarını eşleştir.');
     }catch(error){toast(error.message||'Sprite sheet açılamadı.',true);}finally{e.target.value='';}
   });
   $('sheet-clear').addEventListener('click',()=>{revision++;sheet=null;pause();frame=0;draw();});
   function bake(){
-    const s=source(),v=settings(),plan=framePlan(v.count,v.size),atlas=document.createElement('canvas');atlas.width=v.size*v.count;atlas.height=v.size*3;
-    if(v.size===512&&v.count>8)throw new Error('512 pikselde en fazla 8 kare seçebilirsin. Daha çok kare için 256 piksel kullan.');
+    const s=source(),v=settings(),plan=framePlan(v.count,v.size),layout=atlasLayout(v.count,v.size),atlas=document.createElement('canvas');atlas.width=layout.width;atlas.height=layout.height;
     const ctx=atlas.getContext('2d'),cell=document.createElement('canvas');cell.width=cell.height=v.size;
     const clips=plan.map(clip=>({id:clip.id,frames:clip.frames.map(f=>{renderTo(cell,v,clip.id,f.index);ctx.drawImage(cell,f.x,f.y);return cell.toDataURL('image/png');})}));
-    return {...brief(),style:s.style,source:sheet?'import':s.source,method:sheet?'sprite-sheet':'continuous-mesh',pivotY:sheet?($('sheet-pivot').value==='center'?.5:0):.16,ppu:Number($('ppu').value),frameSize:v.size,frameCount:v.count,fps:v.fps,sheet:atlas.toDataURL('image/png'),clips};
+    return {...brief(),style:s.style,source:sheet?'import':s.source,method:sheet?'sprite-sheet':'continuous-mesh',pivotY:sheet?($('sheet-pivot').value==='center'?.5:0):.16,ppu:Number($('ppu').value),frameSize:v.size,frameCount:v.count,fps:v.fps,power:v.power,sheet:atlas.toDataURL('image/png'),clips};
   }
   async function exportAnimation(pngOnly=false){
     if(isBusy()||!validBrief()||!$('ppu').reportValidity())return;pause();
     const buttons=[$('animation-export'),$('animation-sheet')];buttons.forEach(b=>b.disabled=true);
-    try{const data=bake();if(pngOnly){const raw=Uint8Array.from(atob(data.sheet.split(',')[1]),c=>c.charCodeAt(0));download(new Blob([raw],{type:'image/png'}),`${filename()}-spritesheet.png`);toast('Sprite sheet indirildi: satırlar bekleme, yürüme, zıplama.');return;}
+    try{const data=bake();if(pngOnly){const raw=Uint8Array.from(atob(data.sheet.split(',')[1]),c=>c.charCodeAt(0));download(new Blob([raw],{type:'image/png'}),`${filename()}-spritesheet.png`);toast('Sprite sheet indirildi: bekleme, yürüme, zıplama ve güç kullanımı.');return;}
       const response=await fetch('/api/export-animation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!response.ok)throw new Error((await response.json()).error||'Animasyon paketi hazırlanamadı.');download(await response.blob(),`${filename()}-animation-unity.zip`);toast('Animasyon paketi hazır. Unity’de Build animation prefabs menüsünü çalıştır.');
     }catch(error){toast(error.message||'Animasyon dışa aktarılamadı.',true);}finally{buttons.forEach(b=>b.disabled=false);draw();}
   }
@@ -68,8 +69,9 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     for(const [id,key,fallback,allowed] of [['animation-clip','clip','idle',CLIPS],['animation-fps','fps',12,[8,12,16]],['animation-count','count',12,[4,6,8,12,16]],['animation-size','size',256,[128,256,512]]])$(id).value=allowed.includes(v[key])?v[key]:fallback;
     $('animation-amount').value=Number.isFinite(v.amount)?Math.max(0,Math.min(100,v.amount*100)):45;
     $('walk-stride').value=Number.isFinite(v.stride)?Math.max(30,Math.min(120,v.stride*100)):90;
+    $('power-profile').value=Object.hasOwn(POWER_COLORS,v.power?.type)?v.power.type:'luna';$('power-color').value=/^#[0-9a-f]{6}$/i.test(v.power?.color||'')?v.power.color:POWER_COLORS[$('power-profile').value];$('power-visible').checked=v.power?.enabled!==false;
     for(const [key,fallback] of Object.entries(DEFAULT_RIG))$(`rig-${key}`).value=Number.isFinite(v.rig?.[key])?v.rig[key]*100:fallback*100;
     frame=0;
-    if(v.spriteSheet){const input=v.spriteSheet;$('sheet-columns').value=input.columns;$('sheet-rows').value=input.rows;CLIPS.forEach((id,i)=>$('sheet-'+id).value=(input.mapping?.[i]??i)+1);$('sheet-pivot').value=input.pivot||'bottom';loadSheet(input.image,input.name||'Kaydedilmiş sprite sheet',token).catch(error=>toast(error.message,true));}
+    if(v.spriteSheet){const input=v.spriteSheet;$('sheet-columns').value=input.columns;$('sheet-frame-count').value=v.count||input.columns;$('sheet-rows').value=input.rows;CLIPS.forEach((id,i)=>$('sheet-'+id).value=(input.mapping?.[i]??0)+1);$('sheet-pivot').value=input.pivot||'bottom';loadSheet(input.image,input.name||'Kaydedilmiş sprite sheet',token).catch(error=>toast(error.message,true));}
   },refresh(){const s=source();if(s.image!==lastSource||s.flip!==lastFlip){pause();frame=0;lastSource=s.image;lastFlip=s.flip;}draw();},drawFrame(target,clip,index){renderTo(target,settings(),clip,index);},pause};
 }

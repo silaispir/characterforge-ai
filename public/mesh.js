@@ -10,24 +10,38 @@ export function solveTwoBone(root,target,upper,lower,direction=1){
 }
 function bone(a,b,c,d){const x=b.x-a.x,y=b.y-a.y,u=d.x-c.x,v=d.y-c.y,len=x*x+y*y,co=(u*x+v*y)/len,si=(v*x-u*y)/len;return [co,si,-si,co,c.x-co*a.x+si*a.y,c.y-si*a.x-co*a.y];}
 function apply(m,p){return {x:m[0]*p.x+m[2]*p.y+m[4],y:m[1]*p.x+m[3]*p.y+m[5]};}
+function projectedLeg(a,b,c,d){
+  const length=b.y-a.y,sy=(d.y-c.y)/length,shear=(d.x-c.x)/length;
+  return [1,0,shear,sy,c.x-a.x-shear*a.y,c.y-sy*a.y];
+}
+export function pelvisProtection(x,y,rig){return smooth(.20,.28,x)*(1-smooth(.72,.80,x))*smooth(rig.hip-.15,rig.hip-.07,y)*(1-smooth(rig.hip+.09,rig.hip+.18,y));}
 export function skinWeights(x,y,rig){
   const legs=smooth(rig.hip-.035,rig.hip+.1,y)*smooth(.08,.3,x)*(1-smooth(.7,.92,x)),head=(1-smooth(rig.head-.025,rig.head+.065,y))*(1-legs),upper=Math.max(0,1-legs-head);
   const armHeight=1-smooth(rig.hip-.02,rig.hip+.18,y);
-  const leftArm=upper*armHeight*(1-smooth(rig.arms-.03,rig.arms+.15,x)),rightArm=upper*armHeight*smooth(1-rig.arms-.15,1-rig.arms+.03,x);
+  const armProgress=smooth(rig.head+.025,rig.hip-.04,y),edge=mix(rig.arms+.09,Math.min(.20,rig.arms-.035),armProgress);
+  const outside=mix(Math.max(0,rig.arms-.13),-.04,armProgress);
+  const leftArm=upper*armHeight*smooth(outside-.05,outside+.035,x)*(1-smooth(edge-.035,edge+.025,x)),rightArm=upper*armHeight*smooth(1-edge-.025,1-edge+.035,x)*(1-smooth(1-outside-.035,1-outside+.05,x));
   const lowerArm=smooth(rig.head+(rig.hip-rig.head)*.38,rig.head+(rig.hip-rig.head)*.68,y);
   const split=mix(.065,.008,smooth(rig.hip+.04,rig.hip+.18,y));
   const right=smooth(.5-split,.5+split,x),shin=smooth((1+rig.hip)/2-.09,(1+rig.hip)/2+.09,y);
-  return [head,Math.max(0,upper-leftArm-rightArm),leftArm*(1-lowerArm),leftArm*lowerArm,rightArm*(1-lowerArm),rightArm*lowerArm,legs*(1-right)*(1-shin),legs*(1-right)*shin,legs*right*(1-shin),legs*right*shin];
+  const weights=[head,Math.max(0,upper-leftArm-rightArm),leftArm*(1-lowerArm),leftArm*lowerArm,rightArm*(1-lowerArm),rightArm*lowerArm,legs*(1-right)*(1-shin),legs*(1-right)*shin,legs*right*(1-shin),legs*right*shin],lock=pelvisProtection(x,y,rig);
+  return weights.map((w,i)=>w*(1-lock)+(i===1?lock:0));
 }
 export function walkFoot(side,phase,amount,stride=0.9){
-  const p=phase+(side?0.5:0),s=Math.sin(p*Math.PI*2),c=Math.cos(p*Math.PI*2),a=amount*stride;
-  // Both feet travel continuously: swing clearance and a smaller toe-off arc.
-  return {x:.055*c*a,lift:(.14*Math.max(0,s)**2+.018*Math.max(0,-s)**2)*a};
+  const p=((phase+(side?0.5:0))%1+1)%1,a=amount*stride;
+  const stance=p<.6,q=stance?p/.6:(p-.6)/.4,depth=stance?1-2*q:-Math.cos(Math.PI*q);
+  const clearance=stance?.003*Math.sin(Math.PI*q):.095*Math.sin(Math.PI*q)**2;
+  return {x:(side?1:-1)*.008*Math.sin(p*Math.PI*2)*a,lift:(clearance-.016*depth)*a,contact:stance};
 }
 export function poseMatrices(clip,phase,amount,rig,stride=0.9){
   const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;
   const center={x:.5,y:rig.hip};let rootX=.0015*s*a,rootY=.003*(1-c)*a,lean=.008*s*a,arm=.018*s*a,lift=0,crouch=0;
-  if(clip==='walk'){rootY=.009*(1-Math.cos(t*Math.PI*4))*a;lean=.018*s*a;arm=.28*s*a;}
+  let cast=0;
+  if(clip==='walk'){rootX=.005*s*a;rootY=.004*(1-Math.cos(t*Math.PI*4))*a;lean=.008*s*a;arm=.11*s*a;}
+  if(clip==='cast'){
+    cast=t<.25?smooth(0,.25,t):t<.58?1:1-smooth(.58,1,t);
+    rootX=0;rootY=.004*cast;lean=0;arm=0;
+  }
   if(clip==='jump'){
     const ease=x=>x*x*(3-2*x);
     rootX=0;lean=0;
@@ -41,12 +55,14 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9){
   const body=[Math.cos(lean),Math.sin(lean),-Math.sin(lean),Math.cos(lean),0,0];
   body[4]=center.x+rootX-body[0]*center.x-body[2]*center.y;body[5]=center.y+rootY-body[1]*center.x-body[3]*center.y;
   const neck={x:.5,y:rig.head+.03},headEnd={x:.5,y:rig.head-.1},n=apply(body,neck),head=bone(neck,headEnd,n,rotate(apply(body,headEnd),n,-lean*.6));
-  const matrices=[head,body],feet=[];
+  const matrices=[head,body],feet=[],hands=[];
   for(const side of [0,1]){
     const mirror=x=>side?1-x:x;
     const shoulder={x:mirror(rig.arms+.04),y:rig.head+.035},elbow={x:mirror(rig.arms*.63),y:(rig.head+rig.hip)/2},wrist={x:mirror(rig.arms*.35),y:rig.hip-.015};
-    const sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,side?-arm:arm),hand=rotate(rotate(apply(body,wrist),sh,side?-arm:arm),el,(side?1:-1)*Math.abs(arm)*.35);
+    const sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,side?-arm:arm),hand=rotate(rotate(apply(body,wrist),sh,side?-arm:arm),el,(side?1:-1)*Math.abs(arm)*.18);
+    if(cast){el.y-=.012*cast;hand.y-=.032*cast;hand.x+=(side?-1:1)*.006*cast;}
     matrices.push(bone(shoulder,elbow,sh,el),bone(elbow,wrist,el,hand));
+    hands.push(hand);
   }
   for(const side of [0,1]){
     const hip={x:side?.63:.37,y:rig.hip},knee={x:hip.x,y:(1+rig.hip)/2},foot={x:hip.x,y:1},h=apply(body,hip);
@@ -55,9 +71,9 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9){
     // In a front view the bent knee projects toward the camera, shortening the
     // painted leg. A large lateral IK bend would stretch neighbouring textures.
     const ik=clip==='walk'?{joint:{x:mix(h.x,target.x,.5),y:mix(h.y,target.y,.5)},end:target}:solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1);
-    matrices.push(bone(hip,knee,h,ik.joint),bone(knee,foot,ik.joint,ik.end));feet.push(ik.end);
+    matrices.push(projectedLeg(hip,knee,h,ik.joint),projectedLeg(knee,foot,ik.joint,ik.end));feet.push(ik.end);
   }
-  return {matrices,feet};
+  return {matrices,feet,hands};
 }
 export function deformPoint(x,y,weights,matrices){let px=0,py=0;for(let i=0;i<weights.length;i++){const m=matrices[i],w=weights[i];px+=w*(m[0]*x+m[2]*y+m[4]);py+=w*(m[1]*x+m[3]*y+m[5]);}return {x:px,y:py};}
 
@@ -90,4 +106,5 @@ export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=fa
   gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,pixel?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,pixel?gl.NEAREST:gl.LINEAR);
   gl.bindBuffer(gl.ARRAY_BUFFER,r.pos);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);ctx.drawImage(r.canvas,0,0);ctx.imageSmoothingEnabled=!pixel;
   if(guides){ctx.strokeStyle='#caff7970';ctx.lineWidth=.6;ctx.beginPath();for(let y=0;y<=r.rows;y+=4)for(let x=0;x<=r.cols;x++){const i=y*(r.cols+1)+x,p=points[i];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(x===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}for(let x=0;x<=r.cols;x+=3)for(let y=0;y<=r.rows;y++){const p=points[y*(r.cols+1)+x];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(y===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();}
+  return {flip,hands:pose.hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
 }

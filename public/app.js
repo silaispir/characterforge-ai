@@ -3,6 +3,7 @@ import { alphaBounds, placement } from './framing.js';
 import { createAnimationEditor } from './animation-editor.js';
 import { WORLD, CAST } from './world.js';
 import { createTestScene } from './test-scene.js';
+import { POWER_COLORS } from './powers.js';
 const $=id=>document.getElementById(id);
 const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
@@ -60,7 +61,7 @@ async function useConcept(id='luna'){
   const image=await loadImage(actor.image);if(state.busy)return;
   state.image=image;state.source='concept';state.sourceWidth=image.width;state.sourceHeight=image.height;state.style=state.imageStyle='painted';state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;state.id=null;state.createdAt=null;state.model='ChatGPT · hazır konsept';state.generation=null;state.promptTruncated=false;
   state.conceptId=actor.id;
-  $('name').value=actor.name+' — '+actor.title;$('description').value=actor.description;$('view').value='front';$('revision').value='';$('seed').value='';$('framing').value='original';document.querySelectorAll('.palette input').forEach((el,i)=>el.value=actor.palette[i]);animator.restore({clip:'walk',count:8,fps:12,size:512,amount:.65,stride:.9,rig:actor.rig});$('world-character-info').textContent=actor.motivation+' '+actor.ability;render();
+  $('name').value=actor.name+' — '+actor.title;$('description').value=actor.description;$('view').value='front';$('revision').value='';$('seed').value='';$('framing').value='original';document.querySelectorAll('.palette input').forEach((el,i)=>el.value=actor.palette[i]);animator.restore({clip:'walk',count:16,fps:16,size:512,amount:.65,stride:.9,rig:actor.rig,power:{type:actor.id,color:POWER_COLORS[actor.id],enabled:true}});$('world-character-info').textContent=actor.motivation+' '+actor.ability;render();
 }
 function useSample(sample){
   if(state.busy)return;
@@ -132,7 +133,7 @@ async function saveCharacter(notify=true){
 async function loadCharacter(record){
   if(state.busy){toast('Üretim tamamlandıktan sonra karakter açabilirsin.');return;}
   try{const img=await loadImage(record.image);state.image=img;state.source=record.source;state.sourceWidth=record.sourceWidth;state.sourceHeight=record.sourceHeight;state.style=record.style;state.imageStyle=record.style;state.id=record.id;state.createdAt=record.createdAt;state.model=record.model;state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;
-    state.flip=Boolean(record.flip);state.generation=record.generation||null;state.promptTruncated=Boolean(record.promptTruncated);state.conceptId=record.conceptId||null;$('framing').value=record.framing||'original';restoreGenerationControls();animator.restore(record.animation);
+    state.flip=Boolean(record.flip);state.generation=record.generation||null;state.promptTruncated=Boolean(record.promptTruncated);state.conceptId=record.conceptId||null;$('framing').value=record.framing||'original';restoreGenerationControls();animator.restore({...record.animation,power:record.animation?.power||(POWER_COLORS[record.conceptId]?{type:record.conceptId,color:POWER_COLORS[record.conceptId],enabled:true}:undefined)});
     $('name').value=record.name;$('description').value=record.description;$('view').value=record.view;$('revision').value='';$('ppu').value=record.ppu;$('export-size').value=record.size;$('pivot').value=record.pivot;
     document.querySelectorAll('.palette input').forEach((el,i)=>el.value=record.palette[i]);render();$('library-dialog').close();toast('Karakter atölyeye açıldı.');
   }catch{toast('Karakter kaydı açılamadı.',true);}

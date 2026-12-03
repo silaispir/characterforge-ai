@@ -1,5 +1,5 @@
 // Deterministic cutout motion. These regions are a user-adjusted rig, not AI poses.
-export const CLIPS = ['idle','walk','jump'];
+export const CLIPS = ['idle','walk','jump','cast'];
 export const DEFAULT_RIG = {head:0.27,hip:0.61,arms:0.23};
 export function rigRegions(bounds, rig=DEFAULT_RIG) {
   const {x,y,width:w,height:h}=bounds, head=y+h*rig.head, hip=y+h*rig.hip;
@@ -16,6 +16,8 @@ export function motion(clip, phase, amount=0.65) {
   return {y:-.006*(1-c)*a,lean:.012*s*a,head:-.018*s*a,leftArm:.035*s*a,rightArm:-.035*s*a,leftLeg:0,rightLeg:0,leftShin:0,rightShin:0};
 }
 export function framePlan(count=8,size=256) {
-  return CLIPS.map((id,row)=>({id,loop:id!=='jump',frames:Array.from({length:count},(_,index)=>({index,x:index*size,y:row*size,width:size,height:size,phase:index/(id==='jump'?count-1:count)}))}));
+  const layout=atlasLayout(count,size);
+  return CLIPS.map((id,row)=>({id,loop:id==='idle'||id==='walk',frames:Array.from({length:count},(_,index)=>({index,x:index%layout.columns*size,y:(row*layout.rowsPerClip+Math.floor(index/layout.columns))*size,width:size,height:size,phase:index/((id==='jump'||id==='cast')?count-1:count)}))}));
 }
+export function atlasLayout(count,size,clipCount=CLIPS.length){const columns=size===512?Math.min(count,8):count,rowsPerClip=Math.ceil(count/columns);return {columns,rowsPerClip,width:columns*size,height:rowsPerClip*clipCount*size};}
 export { renderMeshFrame as renderFrame } from './mesh.js';

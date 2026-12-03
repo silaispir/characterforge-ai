@@ -51,8 +51,13 @@ Keşfet → anı izlerini topla → iksir hazırla → geçidi/bulmacayı çöz 
 
 ## Projede şimdi denenebilenler
 
-Üst menüden **Evren ve deneme** bölümünü aç. Dört karakterden birini seç, **Denemeyi başlat** düğmesine bas ve WASD / yön tuşlarıyla hareket et. Ekrandaki yön düğmeleri de kullanılabilir. Üç ışıklı anı izine yaklaşınca sayaç ilerler; üçü toplandığında gözlemevinin kapı durumu açılır. **İzleri sıfırla** ile yeniden dene.
+Üst menüden **Evren ve deneme** bölümünü aç. Dört karakterden birini seç, **Denemeyi başlat** düğmesine bas ve WASD / yön tuşlarıyla hareket et. Ekrandaki yön düğmeleri de kullanılabilir. Üç ışıklı anı izine yaklaşınca sayaç ilerler; üçü toplandığında gözlemevinin kapı durumu açılır. **Denemeyi sıfırla** ile yeniden dene.
 
 Bu küçük alan karakter seçimi, yürüme/bekleme geçişi, gerçek konum değişimi ve anı toplama akışını test eder. Tam bölüm, diyalog sistemi, savaş, envanter veya sekiz yönlü animasyon içermez. Karakterler önden gösterilir; diğer yönlerde de aynı görünümle hareket eder.
 
 Atölyede **Adım büyüklüğü** yürümedeki kaldırma ve taşıma mesafesini değiştirir. Ayaklar döngü boyunca zemine sabit tutulmaz. Kareleri inceleyip PNG/Unity paketini indirerek aynı hareketi oyun tarafında da kontrol edebilirsin. Unity Editor içindeki doğrulama hâlâ hedef projede yapılmalıdır.
+
+
+## Güç denemesi — v0.7
+
+Space veya güç düğmesi ile seçili karakter hazırlık, salım ve toparlanma klibini oynatır. Luna Anı Damlası, Sera Yankı Oku, Aras Zaman Kalkanı, Veyra Tutulma efektini kullanır. Bunlar hikâyedeki keşif yeteneklerinden ayrı görsel eğitim denemeleridir. Yakındaki eğitim hedefinin canı salım anında azalır; bekleme süresi dolana kadar tekrar kullanılamaz. Aras kalkanının hedefe etkisi eğitim darbesidir; gerçek hasar engelleme sistemi henüz yoktur. Tam savaş sistemi, düşman yapay zekâsı ve hikâyedeki hafıza bedeli uygulanmadı.

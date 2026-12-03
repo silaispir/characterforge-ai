@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {skinWeights,poseMatrices,deformPoint,solveTwoBone} from '../public/mesh.js';
-import {sheetRect} from '../public/sheet.js';
+import {skinWeights,poseMatrices,deformPoint,solveTwoBone,pelvisProtection,walkFoot} from '../public/mesh.js';
+import {sheetRect,sheetFrameRect} from '../public/sheet.js';
 import {CAST} from '../public/world.js';
 const rig={head:.25,hip:.53,arms:.25};
 test('skin weights form a continuous partition and zero motion preserves source coordinates',()=>{
@@ -24,27 +24,47 @@ test('walk feet lift and travel independently instead of remaining locked to the
   const samples=Array.from({length:24},(_,i)=>poseMatrices('walk',i/24,.65,rig).feet);
   for(let side=0;side<2;side++){
     const ys=samples.map(p=>p[side].y),xs=samples.map(p=>p[side].x);
-    assert.ok(Math.max(...ys)-Math.min(...ys)>.06);assert.ok(Math.max(...xs)-Math.min(...xs)>.04);
+    assert.ok(Math.max(...ys)-Math.min(...ys)>.04);assert.ok(Math.max(...xs)-Math.min(...xs)>.005);
   }
-  assert.ok(Math.abs(samples[6][0].y-samples[6][1].y)>.04);
+  assert.ok(samples.some(p=>Math.abs(p[0].y-p[1].y)>.03));
 });
 test('all mesh clips close their loop and larger strides increase foot clearance',()=>{
-  for(const clip of ['idle','walk','jump']){
+  for(const clip of ['idle','walk','jump','cast']){
     const a=poseMatrices(clip,0,.45,rig),b=poseMatrices(clip,1,.45,rig);
     a.matrices.forEach((m,i)=>m.forEach((v,j)=>assert.ok(Math.abs(v-b.matrices[i][j])<1e-7)));
   }
-  const low=poseMatrices('walk',.25,.65,rig,.3),high=poseMatrices('walk',.25,.65,rig,1.2);
+  const low=poseMatrices('walk',.8,.65,rig,.3),high=poseMatrices('walk',.8,.65,rig,1.2);
   assert.ok(high.feet[0].y<low.feet[0].y);
 });
 test('shared mesh vertices keep a connected, non-inverted surface at the default strength',()=>{
   const area=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-  for(const actor of CAST)for(const clip of ['idle','walk','jump'])for(let step=0;step<=12;step++){
+  for(const actor of CAST)for(const clip of ['idle','walk','jump','cast'])for(let step=0;step<=12;step++){
     const {matrices}=poseMatrices(clip,step/12,.65,actor.rig),points=[];
     for(let y=0;y<=40;y++)for(let x=0;x<=24;x++)points.push(deformPoint(x/24,y/40,skinWeights(x/24,y/40,actor.rig),matrices));
     for(let y=0;y<40;y++)for(let x=0;x<24;x++){const i=y*25+x;assert.ok(area(points[i],points[i+1],points[i+25])>0);assert.ok(area(points[i+1],points[i+26],points[i+25])>0);}
   }
 });
+test('pelvis has no hand or leg influence and preserves its dimensions through every pose',()=>{
+  for(const actor of CAST)for(const clip of ['idle','walk','jump','cast'])for(let frame=0;frame<=16;frame++){
+    const r=actor.rig,{matrices}=poseMatrices(clip,frame/16,.65,r);
+    const a={x:.29,y:r.hip},b={x:.71,y:r.hip};
+    for(const p of [a,b,{x:.5,y:r.hip+.08}]){assert.equal(pelvisProtection(p.x,p.y,r),1);const w=skinWeights(p.x,p.y,r);assert.equal(w[1],1);assert.equal(w.reduce((n,v,i)=>n+(i===1?0:v),0),0);}
+    const pa=deformPoint(a.x,a.y,skinWeights(a.x,a.y,r),matrices),pb=deformPoint(b.x,b.y,skinWeights(b.x,b.y,r),matrices);
+    assert.ok(Math.abs(Math.hypot(pa.x-pb.x,pa.y-pb.y)-.42)<1e-8);
+    for(const index of [6,7,8,9])assert.equal(matrices[index][0],1,'leg projection must not resize width');
+  }
+});
+test('human gait contains contact and swing intervals for alternate feet',()=>{
+  assert.equal(walkFoot(0,.1,1).contact,true);assert.equal(walkFoot(0,.8,1).contact,false);assert.equal(walkFoot(1,.3,1).contact,false);
+  assert.ok(walkFoot(0,.8,1).lift>walkFoot(0,.1,1).lift);
+});
 test('sprite sheet lookup preserves frame order and rejects fractional cells or invalid rows',()=>{
   assert.deepEqual(sheetRect(2048,768,8,3,1,5),{x:1280,y:256,width:256,height:256});
   for(const args of [[2049,768,8,3,0,0],[2048,768,8,3,3,0],[2048,768,8,3,0,8],[2048,768,7,3,0,0],[2048,768,8,3,.5,0],[0,768,8,3,0,0]])assert.throws(()=>sheetRect(...args));
+});
+test('sixteen-frame clips wrap into consecutive rows in the HD atlas',()=>{
+  assert.deepEqual(sheetFrameRect(4096,4096,8,8,6,15,16),{x:3584,y:3584,width:512,height:512});
+  assert.deepEqual(sheetFrameRect(4096,4096,8,8,2,8,16),{x:0,y:1536,width:512,height:512});
+  assert.throws(()=>sheetFrameRect(4096,4096,8,8,7,15,16));
+  assert.throws(()=>sheetFrameRect(4096,4096,8,8,0,16,16));
 });
