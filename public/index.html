@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111217">
+  <meta name="description" content="Karakter fikrini tasarla, geliştir ve Unity projen için dışa aktar.">
+  <title>CharacterForge — Karakter Atölyesi</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand" aria-label="CharacterForge ana sayfa"><span class="brand-mark">cf<span>✦</span></span><span>character<span class="brand-light">forge</span><small>AI CHARACTER STUDIO</small></span></a>
+    <nav aria-label="Ana menü"><button class="nav-button active" id="studio-nav">Atölye</button><button class="nav-button" id="library-nav">Karakterlerim <span id="library-count">0</span></button><button class="nav-button" id="guide-nav">Unity rehberi</button></nav>
+    <div class="header-actions"><button id="connection-button" class="connection"><span class="connection-dot"></span><span id="connection-text">Bağlantı kontrolü</span></button><div class="avatar" title="Yerel çalışma alanı">S</div></div>
+  </header>
+  <main>
+    <div class="page-heading"><div><div class="eyebrow"><span class="tiny-diamond">✦</span> FİKİRDEN OYUN DÜNYASINA</div><h1>Bir sonraki kahramanını yarat.</h1><p>Hayal et, karakterine şekil ver, Unity dünyana taşı.</p></div><button id="new-button" class="button secondary"><span>＋</span> Yeni karakter</button></div>
+    <div class="workspace">
+      <section class="panel brief-panel" aria-labelledby="brief-heading">
+        <div class="panel-heading"><h2 id="brief-heading">Karakter tasarımı</h2><span class="tag">2D STUDIO</span></div>
+        <form id="brief-form">
+          <label for="name">Karakter adı <span>01</span></label><input id="name" maxlength="80" required value="Luna — Orman Simyacısı" autocomplete="off">
+          <label for="description">Hikâyeni anlat <span id="prompt-count">0 / 2400</span></label>
+          <div class="prompt-wrap"><textarea id="description" minlength="12" maxlength="2400" required rows="6" placeholder="Nasıl bir karakter hayal ediyorsun? Kıyafetini, kişiliğini ve yaşadığı dünyayı anlat…">Büyülü bir ormanda yaşayan genç bir simyacı. Gümüş saçları, büyük mor şapkası ve altın detaylı pelerini var. Elinde parlayan turkuaz bir iksir taşıyor. Sevimli ama gizemli, maceraya hazır.</textarea><span class="prompt-spark">✧</span></div>
+          <div class="prompt-examples"><span>İlham al:</span><button type="button" data-prompt="witch">Simyacı</button><button type="button" data-prompt="knight">Şövalye</button><button type="button" data-prompt="ranger">Orman koruyucusu</button></div>
+          <label>Görsel tarz <span>02</span></label><div class="style-options" role="group" aria-label="Görsel tarz">
+            <button type="button" class="style-option selected" data-style="pixel" aria-pressed="true"><span class="style-thumb pixel-thumb">▟</span><strong>Pixel Art</strong><small>Keskin & nostaljik</small><span class="option-check">✓</span></button>
+            <button type="button" class="style-option" data-style="painted" aria-pressed="false"><span class="style-thumb painted-thumb">✦</span><strong>Boyama</strong><small>Yumuşak & stilize</small><span class="option-check">✓</span></button>
+            <button type="button" class="style-option" data-style="ink" aria-pressed="false"><span class="style-thumb ink-thumb">✎</span><strong>Çizgi</strong><small>Çizgisel & canlı</small><span class="option-check">✓</span></button>
+          </div>
+          <div class="form-pair"><div><label for="view">Kamera açısı</label><select id="view"><option value="threequarter">¾ görünüm</option><option value="front">Önden görünüm</option><option value="side">Yandan görünüm</option></select></div><div><label>Renk paleti</label><div class="palette"><input type="color" aria-label="Palet rengi 1" value="#9369dc"><input type="color" aria-label="Palet rengi 2" value="#50d7c1"><input type="color" aria-label="Palet rengi 3" value="#e8bc76"><input type="color" aria-label="Palet rengi 4" value="#302a4c"></div></div></div>
+          <div class="reference-heading"><label for="reference-input">Referans görsel <span class="optional">İSTEĞE BAĞLI</span></label><button type="button" id="clear-reference" class="text-button" hidden>Kaldır</button></div>
+          <label class="upload-zone" for="reference-input"><span id="reference-icon">⊕</span><span id="reference-name">Çizimini veya PNG karakterini ekle</span><small>PNG · En fazla 8 MB</small></label><input type="file" id="reference-input" accept="image/png" hidden>
+          <button type="submit" id="generate-button" class="button primary generate"><span>✦</span><span id="generate-label">AI bağlantısını kur</span><kbd>Ctrl ↵</kbd></button>
+          <p class="generation-note" id="generation-note">Her üretim bir görsel oluşturur. AI kullanımı ücretli olabilir.</p>
+        </form>
+      </section>
+
+      <section class="panel canvas-panel" aria-labelledby="preview-heading">
+        <div class="panel-heading preview-heading"><div><h2 id="preview-heading">Karakter önizlemesi</h2><span class="muted" id="source-badge">Örnek karakter · AI üretimi değil</span></div><div class="canvas-actions"><button id="import-button" class="icon-button" title="PNG içe aktar" aria-label="PNG içe aktar">⊕</button><button id="save-button" class="icon-button" title="Karakteri kaydet" aria-label="Karakteri kaydet">♡</button></div></div>
+        <div class="canvas-stage checker" id="canvas-stage"><span class="canvas-corner top-left"></span><span class="canvas-corner top-right"></span><span class="canvas-corner bottom-left"></span><span class="canvas-corner bottom-right"></span>
+          <div class="preview-meta"><span id="preview-style">PIXEL ART</span><span>ŞEFFAF ZEMİN</span></div>
+          <div class="sprite-container" id="sprite-container"><canvas id="character-canvas" width="1024" height="1024" aria-label="Seçilen karakterin önizlemesi"></canvas></div>
+          <div id="generation-overlay" class="generation-overlay" hidden><div class="loader"></div><strong>Karakterin şekilleniyor</strong><span id="generation-time">Bu işlem birkaç dakika sürebilir.</span><small>Görsel hazırlanırken bu sekmeyi açık tut.</small></div>
+          <div class="canvas-bottom"><span class="dimension-chip" id="dimension-chip">64 × 64 kaynak</span><div class="zoom-tools"><button id="zoom-out" aria-label="Uzaklaştır">−</button><button id="zoom-reset" aria-label="Yakınlaştırmayı sıfırla">100%</button><button id="zoom-in" aria-label="Yakınlaştır">＋</button><span></span><button id="flip-button" aria-label="Karakteri yatay çevir" aria-pressed="false" title="Yatay çevir">⇄</button></div></div>
+        </div>
+        <div class="preview-footer"><div class="segment" role="group" aria-label="Önizleme arka planı"><button class="selected" id="transparent-button" aria-pressed="true">▦ Şeffaf</button><button id="scene-button" aria-pressed="false">♧ Oyun sahnesi</button></div><span class="static-label">Tek kare karakter</span></div>
+        <div class="revision-box"><div class="revision-title"><span>✧</span><strong>Biraz daha senin olsun.</strong><span class="tag">REFERANSLA DÜZENLE</span></div><p>Seçili karakteri referans alarak bir değişiklik iste.</p><div class="revision-input"><input id="revision" maxlength="1200" placeholder="Örn. Şapkasını küçült, yüzünü ve kıyafetini koru…" aria-label="Karakter düzenleme isteği"><button id="revise-button" class="button secondary">Düzenle</button></div><small>Yüz ve detay tutarlılığı sonuçtan sonra kontrol edilmelidir.</small></div>
+      </section>
+
+      <aside class="right-column">
+        <section class="panel export-panel" aria-labelledby="export-heading"><div class="panel-heading"><h2 id="export-heading">Unity’ye hazırla</h2><span class="unity-symbol">◈</span></div><div class="export-summary"><span class="file-icon">PNG</span><div><strong>2D karakter paketi</strong><small>Görsel + ayarlar + C# importer</small></div></div>
+          <label for="export-size">Çıktı boyutu</label><select id="export-size"><option value="128">128 × 128 px</option><option value="256" selected>256 × 256 px</option><option value="512">512 × 512 px</option><option value="1024">1024 × 1024 px</option></select>
+          <div class="form-pair export-pair"><div><label for="ppu">Pixels per unit</label><input id="ppu" type="number" min="8" max="1024" step="1" value="64"></div><div><label for="pivot">Pivot noktası</label><select id="pivot"><option value="bottom">Alt merkez</option><option value="center">Merkez</option></select></div></div>
+          <div class="export-detail"><span>Filtreleme</span><strong id="filter-value">Point · Pixel Art</strong></div><div class="export-detail"><span>Arka plan</span><strong>Kaynak alfa kanalı</strong></div><div class="export-detail"><span>Animasyon</span><strong>Statik sprite</strong></div>
+          <button id="export-button" class="button unity-button"><span>⇩</span> Unity paketini indir</button><button id="png-button" class="button plain-button">Yalnızca PNG indir</button><p class="export-hint">ZIP’i aç, Assets klasörünü Unity projenin içine kopyala.</p>
+        </section>
+        <section class="panel samples-panel" aria-labelledby="samples-heading"><div class="panel-heading"><h2 id="samples-heading">Bir kıvılcımla başla</h2><span>✧</span></div><p>Atölyeyi hazır örneklerle keşfet.</p><div id="sample-grid" class="sample-grid"></div><div class="sample-disclaimer">Örnekler kodla çizilmiş demo sprite’lardır. AI çıktısı değildir.</div></section>
+        <div class="roadmap-card"><span class="roadmap-icon">◇</span><div><strong>Bir dünya, aynı görsel dil.</strong><p>Önce karakterin. Sonra ekipmanlar, animasyonlar ve 3D dünyalar.</p><span>GELİŞTİRME ROTASI</span></div></div>
+      </aside>
+    </div>
+    <footer class="page-footer"><span>CHARACTERFORGE <span class="muted">/</span> <span class="muted">Fikirlerine bir karakter ver.</span></span><span>Yerel çalışma alanı <span class="footer-dot"></span> v0.1</span></footer>
+  </main>
+  <input type="file" id="import-input" accept="image/png" hidden>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="connection-dialog"><div class="dialog-heading"><span class="eyebrow">AI BAĞLANTISI</span><button class="icon-button close-dialog" aria-label="Kapat">×</button></div><h2>Hayal gücüne bir motor bağla.</h2><p>Örnek karakterleri, PNG içe aktarmayı ve Unity dışa aktarmayı hemen kullanabilirsin.</p><div class="setup-steps"><div><span>1</span><p>Proje klasöründeki <code>.env.example</code> dosyasını <code>.env</code> adıyla kopyala.</p></div><div><span>2</span><p>Kendi OpenAI API anahtarını <code>OPENAI_API_KEY</code> alanına ekle. Anahtarını sohbete veya GitHub’a gönderme.</p></div><div><span>3</span><p>Sunucuyu yeniden başlat: <code>npm start</code></p></div></div><div class="info-note">ChatGPT aboneliği API kullanımını kapsamaz. Üretim ve düzenleme işlemleri API hesabından ücretlendirilebilir.</div><p id="connection-result" role="status"></p><button id="refresh-connection" class="button primary">Bağlantıyı kontrol et</button></dialog>
+  <dialog id="guide-dialog"><div class="dialog-heading"><span class="eyebrow">UNITY · 2D İŞ AKIŞI</span><button class="icon-button close-dialog" aria-label="Kapat">×</button></div><h2>Atölyeden oyun sahnene.</h2><div class="setup-steps"><div><span>1</span><p>Karakterini seç, çıktı boyutunu ve <strong>Pixels per unit</strong> değerini ayarla. Bu değer sprite’ın oyun dünyasındaki boyutunu belirler.</p></div><div><span>2</span><p><strong>Unity paketini indir</strong> düğmesiyle ZIP’i al. İçindeki <code>Assets</code> klasörünü Unity projenin ana klasörüne kopyala.</p></div><div><span>3</span><p>Unity’nin C# dosyasını derlemesini bekle. İlk kurulumda <strong>Tools → CharacterForge → Reimport characters</strong> seçeneğini çalıştır.</p></div><div><span>4</span><p><code>Character.png</code> dosyasını sahneye sürükle. İstersen sprite’ı seçip <strong>Tools → CharacterForge → Create prefab from selected sprite</strong> ile prefab oluştur.</p></div></div><div class="info-note">Bu sürüm tek kare 2D sprite üretir. Animasyon, hareket kodu, 3D model veya rig içermez. C# importer’ın Unity Editor içinde doğrulanması gerekiyor.</div></dialog>
+  <dialog id="library-dialog" class="library-dialog"><div class="dialog-heading"><span class="eyebrow">SENİN KARAKTERLERİN</span><button class="icon-button close-dialog" aria-label="Kapat">×</button></div><h2>Küçük bir kahraman evreni.</h2><p>Bu tarayıcıya kaydedilen tasarımların. Önemli karakterlerini PNG veya Unity paketi olarak yedekle.</p><div id="library-grid" class="library-grid"></div></dialog>
+  <dialog id="confirm-dialog"><div class="dialog-heading"><span class="eyebrow">KARAKTERİ SİL</span><button class="icon-button close-dialog" aria-label="Kapat">×</button></div><h2>Kaydı silmek istiyor musun?</h2><p>Bu karakter bu tarayıcıdaki koleksiyonundan kaldırılacak. İndirdiğin dosyalar etkilenmez.</p><div class="dialog-actions"><button id="cancel-delete" class="button secondary">Vazgeç</button><button id="confirm-delete" class="button danger">Kaydı sil</button></div></dialog>
+</body>
+</html>

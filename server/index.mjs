@@ -1,0 +1,101 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve, sep, extname } from 'node:path';
+import { HttpError, validateBrief, buildPrompt, decodePng, validateExport } from './domain.mjs';
+import { createZip } from './zip.mjs';
+
+const root = fileURLToPath(new URL('../public/', import.meta.url));
+const importer = await readFile(new URL('../unity/Editor/CharacterForgeImporter.cs', import.meta.url), 'utf8');
+const MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
+const KEY = process.env.OPENAI_API_KEY?.trim();
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const headers = {
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'Cache-Control': 'no-store'
+};
+function json(res, status, data) { res.writeHead(status, { ...headers, 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }
+async function body(req) {
+  if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'JSON gerekli.');
+  const chunks = []; let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 13 * 1024 * 1024) throw new HttpError(413, 'Dosya çok büyük. En fazla 8 MB PNG yükleyebilirsin.');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Geçersiz JSON.'); }
+}
+export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fetch } = {}) {
+  let generating = false;
+  return http.createServer(async (req, res) => {
+    try {
+      // Local-only service: reject DNS rebinding and cross-origin POST requests.
+      if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) throw new HttpError(403, 'Yalnızca yerel bağlantı kabul edilir.');
+      if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) throw new HttpError(403, 'Bu kaynaktan istek kabul edilmiyor.');
+      const url = new URL(req.url, `http://${req.headers.host}`);
+      if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, { configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.1.0' });
+      if (req.method === 'POST' && url.pathname === '/api/generate') {
+        const input = await body(req), brief = validateBrief(input);
+        const reference = input.reference ? decodePng(input.reference) : null;
+        if (brief.revision && !reference) throw new HttpError(400, 'Düzenleme için referans karakter gerekli.');
+        if (!apiKey) throw new HttpError(503, 'AI bağlantısı kurulmamış. .env dosyasına OPENAI_API_KEY ekleyip uygulamayı yeniden başlat. Örnekler ve PNG içe aktarma çalışır.');
+        if (generating) throw new HttpError(429, 'Bir karakter zaten üretiliyor. Tamamlandıktan sonra tekrar dene.');
+        generating = true;
+        try {
+          let requestBody, contentType;
+          const params = { model: imageModel, prompt: buildPrompt(brief, Boolean(reference)), n: 1, size: '1024x1024', quality: 'medium', background: 'transparent', output_format: 'png' };
+          if (reference) {
+            requestBody = new FormData();
+            for (const [key, value] of Object.entries(params)) requestBody.set(key, String(value));
+            requestBody.set('image', new Blob([reference.bytes], { type: 'image/png' }), 'reference.png');
+          } else { requestBody = JSON.stringify(params); contentType = 'application/json'; }
+          const response = await fetchImpl(`https://api.openai.com/v1/images/${reference ? 'edits' : 'generations'}`, {
+            method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, ...(contentType ? { 'Content-Type': contentType } : {}) },
+            body: requestBody, signal: AbortSignal.timeout(240_000)
+          });
+          if (!response.ok) {
+            // Never forward upstream response bodies, credentials or internal URLs.
+            const messages = { 400: 'Üretim isteği kabul edilmedi. Betimlemeyi veya seçilen modeli kontrol et.', 401: 'API anahtarı geçersiz. .env dosyasını kontrol et.', 403: 'API hesabının bu görsel modeline erişimi yok.', 429: 'AI servisinin kullanım veya bakiye sınırına ulaşıldı.' };
+            throw new HttpError(response.status === 429 ? 429 : 502, messages[response.status] || 'AI servisi şu anda yanıt veremiyor. Daha sonra tekrar dene.');
+          }
+          const data = await response.json(), encoded = data.data?.[0]?.b64_json;
+          if (!encoded) throw new HttpError(502, 'AI servisinden görsel alınamadı.');
+          const image = `data:image/png;base64,${encoded}`;
+          decodePng(image);
+          return json(res, 200, { image, model: imageModel, createdAt: new Date().toISOString() });
+        } finally { generating = false; }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/export') {
+        const input = await body(req), out = validateExport(input);
+        const folder = `Assets/CharacterForge/Characters/${out.slug}`;
+        const metadata = { schemaVersion: 1, name: out.brief.name, description: out.brief.description, style: out.brief.style, view: out.brief.view, palette: out.brief.palette, pixelsPerUnit: out.ppu, pivot: out.pivot, width: out.size, height: out.size, source: ['ai', 'import', 'demo'].includes(input.source) ? input.source : 'import', exportedAt: new Date().toISOString() };
+        const archive = createZip({
+          [`${folder}/Character.png`]: out.png.bytes,
+          [`${folder}/characterforge.json`]: JSON.stringify(metadata, null, 2),
+          'Assets/CharacterForge/Editor/CharacterForgeImporter.cs': importer,
+          'README.txt': 'CHARACTERFORGE / UNITY 2D\n\n1. Close Unity or let the editor finish compiling.\n2. Extract this ZIP and copy its Assets folder into the root of your Unity project. Merge folders.\n3. Let Unity compile CharacterForgeImporter.cs.\n4. Run Tools > CharacterForge > Reimport characters (important on first install).\n5. Drag Character.png into your scene.\n6. Optional: select Character.png, then Tools > CharacterForge > Create prefab from selected sprite.\n\nThis is a single static sprite, not a rig or animated sprite sheet. No controller, physics or animation is added.\nThe importer sets pixels per unit, pivot, transparency and filtering from characterforge.json.\nTested by automated ZIP/metadata checks. The C# importer still needs validation in your Unity Editor.\n'
+        });
+        res.writeHead(200, { ...headers, 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${out.slug}-unity.zip"` });
+        return res.end(archive);
+      }
+      if (url.pathname.startsWith('/api/')) throw new HttpError(404, 'İşlem bulunamadı.');
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Desteklenmeyen istek.');
+      let path;
+      try { path = decodeURIComponent(url.pathname); } catch { throw new HttpError(400, 'Geçersiz yol.'); }
+      const file = resolve(root, path === '/' ? 'index.html' : `.${path}`);
+      if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) throw new HttpError(403, 'Geçersiz yol.');
+      let bytes;
+      try { bytes = await readFile(file); } catch { throw new HttpError(404, 'Dosya bulunamadı.'); }
+      res.writeHead(200, { ...headers, 'Content-Type': mime[extname(file)] || 'application/octet-stream' });
+      return res.end(req.method === 'HEAD' ? undefined : bytes);
+    } catch (error) {
+      if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : error.name === 'TimeoutError' ? 'Üretim zaman aşımına uğradı. Geçmişini kontrol etmeden yeniden üretme; servis isteği işlemiş olabilir.' : 'İşlem tamamlanamadı. Lütfen tekrar dene.' });
+      else res.end();
+    }
+  });
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 4317);
+  createServer().listen(port, '127.0.0.1', () => console.log(`CharacterForge Studio: http://127.0.0.1:${port}\nAI: ${KEY ? 'configured' : 'not configured — demo and imports available'}`));
+}

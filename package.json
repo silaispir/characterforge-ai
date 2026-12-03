@@ -1,0 +1,14 @@
+{
+  "name": "characterforge-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A local-first AI character studio for Unity developers",
+  "engines": { "node": ">=22.15.0" },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env server/index.mjs",
+    "start": "node --env-file-if-exists=.env server/index.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check server/index.mjs && node --check server/domain.mjs && node --check server/zip.mjs && node --check public/app.js && node --check public/sprites.js"
+  }
+}
