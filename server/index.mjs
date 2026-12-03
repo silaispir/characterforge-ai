@@ -5,9 +5,11 @@ import { resolve, sep, extname } from 'node:path';
 import { HttpError, validateBrief, buildPrompt, decodePng, validateExport, validateGeneration } from './domain.mjs';
 import { createZip } from './zip.mjs';
 import { localStatus, runLocal, readLatestLocal } from './local-ai.mjs';
+import { validateAnimation, animationFiles } from './animation.mjs';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 const importer = await readFile(new URL('../unity/Editor/CharacterForgeImporter.cs', import.meta.url), 'utf8');
+const animationImporter = await readFile(new URL('../unity/Editor/CharacterForgeAnimation.cs', import.meta.url), 'utf8');
 const MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
 const KEY = process.env.OPENAI_API_KEY?.trim();
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -17,12 +19,12 @@ const headers = {
   'Cache-Control': 'no-store'
 };
 function json(res, status, data) { res.writeHead(status, { ...headers, 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }
-async function body(req) {
+async function body(req, maxBytes = 13 * 1024 * 1024) {
   if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'JSON gerekli.');
   const chunks = []; let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 13 * 1024 * 1024) throw new HttpError(413, 'Dosya çok büyük. En fazla 8 MB PNG yükleyebilirsin.');
+    if (size > maxBytes) throw new HttpError(413, maxBytes > 13 * 1024 * 1024 ? 'Animasyon paketi çok büyük. Kare boyutunu 128 piksele düşür.' : 'Dosya çok büyük. En fazla 8 MB PNG yükleyebilirsin.');
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Geçersiz JSON.'); }
@@ -37,7 +39,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.3.0', busy: generating,
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.4.0', busy: generating,
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel } }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {
@@ -78,6 +80,12 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
           decodePng(image);
           return json(res, 200, { image, model: imageModel, provider:'openai', createdAt: new Date().toISOString() });
         } finally { generating = false; }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/export-animation') {
+        const out=validateAnimation(await body(req, 32 * 1024 * 1024));
+        const archive=createZip(animationFiles(out,animationImporter));
+        res.writeHead(200,{...headers,'Content-Type':'application/zip','Content-Disposition':`attachment; filename="${out.slug}-animation-unity.zip"`});
+        return res.end(archive);
       }
       if (req.method === 'POST' && url.pathname === '/api/export') {
         const input = await body(req), out = validateExport(input);
