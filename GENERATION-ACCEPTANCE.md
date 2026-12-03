@@ -1,5 +1,7 @@
 # Gerçek yerel üretim testi — 4 Aralık 2026
 
+Bu rapor yalnızca eski yerel SD 1.5 motorunu değerlendirir. Yeni Gemini proje hattının test kapsamı için [PROJECT-ACCEPTANCE.md](PROJECT-ACCEPTANCE.md) dosyasına bak.
+
 Bu kayıt hazır konseptlerden veya sohbet içindeki görsel üretiminden alınmadı. Uygulamanın `/api/generate` isteği, kurulu Stable Diffusion 1.5, yerel Türkçe çeviri ve U2NetP ile gerçek GPU çıkarımı çalıştırdı. Ücretli servis kullanılmadı. Test makinesi GTX 1650; her iş ayrı Python sürecinde çalıştı.
 
 ## İstekler ve sonuçlar

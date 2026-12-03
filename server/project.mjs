@@ -1,0 +1,68 @@
+import {HttpError,STYLES,decodePng,slugify} from './domain.mjs';
+import {geminiContent,geminiRaster} from './gemini.mjs';
+const idPattern=/^[a-z][a-z0-9-]{0,39}$/;
+function text(value,max,label){if(typeof value!=='string'||!value.trim()||value.length>max)throw new HttpError(400,`${label} geçersiz.`);return value.trim();}
+export function validateProjectRequest(input){
+  const story=text(input.story,6000,'Oyun betimlemesi'),count=input.characterCount;
+  if(!Number.isInteger(count)||count<1||count>6)throw new HttpError(400,'Karakter sayısı 1–6 arasında olmalı.');
+  if(!Object.hasOwn(STYLES,input.style)||!['front','side','threequarter'].includes(input.view))throw new HttpError(400,'Tarz veya oyun görünümü geçersiz.');
+  const animations=text(input.animations,1500,'Animasyon istekleri'),powers=typeof input.powers==='string'?input.powers.trim():'';
+  if(powers.length>1500)throw new HttpError(400,'Güç betimlemesi çok uzun.');
+  if(input.reference)decodePng(input.reference);
+  return {story,characterCount:count,style:input.style,view:input.view,animations,powers,reference:input.reference||null};
+}
+export function validateProjectPlan(value,expectedCount){
+  const title=text(value?.title,100,'Proje adı'),synopsis=text(value?.synopsis,2000,'Hikâye özeti');
+  if(!Array.isArray(value.characters)||value.characters.length<1||value.characters.length>6||(expectedCount&&value.characters.length!==expectedCount))throw new HttpError(400,'Planın karakter sayısı istekle uyuşmuyor.');
+  const characters=value.characters.map(c=>{
+    if(!idPattern.test(c.id||''))throw new HttpError(400,'Karakter kimliği geçersiz.');
+    if(!Array.isArray(c.animations)||c.animations.length<1||c.animations.length>8||!Array.isArray(c.abilities)||c.abilities.length>4)throw new HttpError(400,'Her karakter için 1–8 animasyon ve en fazla 4 güç desteklenir.');
+    const animations=c.animations.map(a=>{if(!idPattern.test(a.id||'')||typeof a.loop!=='boolean')throw new HttpError(400,'Animasyon kimliği veya döngüsü geçersiz.');return {id:a.id,name:text(a.name,100,'Animasyon adı'),prompt:text(a.prompt,2000,'Animasyon tarifi'),loop:a.loop};});
+    if(new Set(animations.map(a=>a.id)).size!==animations.length)throw new HttpError(400,'Animasyon kimlikleri benzersiz olmalı.');
+    const abilities=c.abilities.map(a=>{if(!animations.some(clip=>clip.id===a.animationId))throw new HttpError(400,'Her gücün animasyonu planda bulunmalı.');return {name:text(a.name,100,'Güç adı'),description:text(a.description,1000,'Güç tarifi'),animationId:a.animationId};});
+    const palette=c.palette??['#9369dc','#50d7c1','#e8bc76','#302a4c'];
+    if(!Array.isArray(palette)||palette.length!==4||!palette.every(color=>typeof color==='string'&&/^#[a-f0-9]{6}$/i.test(color)))throw new HttpError(400,'Her karakter için dört geçerli renk gerekli.');
+    return {id:c.id,name:text(c.name,80,'Karakter adı'),role:text(c.role,150,'Karakter rolü'),description:text(c.description,2400,'Karakter betimlemesi'),palette,animations,abilities};
+  });
+  if(new Set(characters.map(c=>c.id)).size!==characters.length)throw new HttpError(400,'Karakter kimlikleri benzersiz olmalı.');
+  return {schemaVersion:1,title,synopsis,characters};
+}
+export function projectImageCount(plan){return plan.characters.reduce((n,c)=>n+1+c.animations.length,0);}
+const string={type:'string'};
+const schema={type:'object',properties:{title:string,synopsis:string,characters:{type:'array',items:{type:'object',properties:{id:string,name:string,role:string,description:string,palette:{type:'array',items:string},animations:{type:'array',items:{type:'object',properties:{id:string,name:string,prompt:string,loop:{type:'boolean'}},required:['id','name','prompt','loop']}},abilities:{type:'array',items:{type:'object',properties:{name:string,description:string,animationId:string},required:['name','description','animationId']}}},required:['id','name','role','description','palette','animations','abilities']}}},required:['title','synopsis','characters']};
+export async function planProject(request,{apiKey,model='gemini-3.1-flash-lite',fetchImpl=fetch}){
+  const prompt=`You are the art director and animation director of a Unity 2D game asset production studio. Return a concrete production plan in JSON, no code. Exactly ${request.characterCount} distinct original characters, not more. Preserve the user's requested animations and powers. A character must have 1 to 8 animation clips and at most 4 powers. Every power must reference its own matching animationId. Include idle and walk if requested. Use lowercase ASCII hyphenated unique ids. Names, roles, synopsis and descriptions should be in Turkish; animation prompts in English describing 8 sequential poses including anticipation, release, recovery for powers. Respect coherent art direction, readable full body, separated limbs and game camera. Don't claim that generated assets are validated. ${request.reference?'The supplied PNG is the identity reference for the FIRST character; describe its visible features and preserve them. Other characters must fit the same world.':''}\nArt: ${STYLES[request.style]}. Camera: ${request.view}.\nGame: ${request.story}\nRequested animations: ${request.animations}\nRequested powers: ${request.powers||'No powers requested; do not add powers.'}`;
+  const parts=[{text:prompt}];if(request.reference)parts.push({inlineData:{mimeType:'image/png',data:request.reference.split(',')[1]}});
+  const output=await geminiContent({apiKey,model,parts,fetchImpl,generationConfig:{maxOutputTokens:8192,responseFormat:{text:{mimeType:'APPLICATION_JSON',schema}}}});
+  const raw=output.filter(p=>p.text&&!p.thought).map(p=>p.text).join('');
+  let result;try{result=JSON.parse(raw);}catch{throw new HttpError(502,'Gemini geçerli bir proje planı döndürmedi. Metin isteği ücretlenmiş olabilir.');}
+  try{return validateProjectPlan(result,request.characterCount);}catch{throw new HttpError(502,'Gemini planı istenen karakter veya animasyon yapısını karşılamadı. Otomatik tekrar yapılmadı.');}
+}
+export async function generateProjectSheet({character,animation,reference,style,view,model,apiKey,fetchImpl,resolution='2K'}){
+  const prompt=`Produce ONE complete animation sprite sheet of the SAME adult game character in the reference. Exactly 8 sequential frames in an exact 4-column by 2-row equal-cell grid, read left to right, top to bottom. Square image; each cell is a tall 1:2 portrait. NO gutters, borders, labels, text or numbers. Pure white background. Each cell contains exactly one full-body character with head, hands and feet entirely inside its own cell; generous padding. Same scale, costume, face and equipment in every cell. Keep the character centered and a consistent ground baseline at 90% of each cell height. No poses crossing cell boundaries. This is REAL pose drawing, not the same standing pose repeated.\nCharacter: ${character.name}, ${character.description}. Style: ${STYLES[style]}, camera: ${view}.\nAnimation: ${animation.name}. ${animation.prompt}\n${animation.loop?'Frame 8 must naturally lead back into frame 1.':'Frame 1 is anticipation, middle frames perform the action and last frames recover or settle.'}\nFor a power animation draw the power effect with the character at the appropriate phase. Do not draw effects on unrelated clips. Preserve image identity. Draw all eight complete poses.`;
+  return geminiRaster({prompt,reference,model,apiKey,fetchImpl,imageSize:resolution,aspectRatio:'1:1'});
+}
+export function projectFiles(input,editor){
+  const plan=validateProjectPlan(input.plan),characters=input.results;
+  if(!Array.isArray(characters)||characters.length!==plan.characters.length)throw new HttpError(400,'Projedeki karakter çıktıları eksik.');
+  const files={},root=`Assets/CharacterForge/Projects/${slugify(plan.title)}`;let total=0;
+  const add=(path,data)=>{const png=decodePng(data);total+=png.bytes.length;if(total>120*1024*1024)throw new HttpError(413,'Proje paketi çok büyük.');files[path]=png.bytes;return png;};
+  const manifest={schemaVersion:1,title:plan.title,synopsis:plan.synopsis,characters:[],quality:'requires-visual-review'};
+  for(const [i,c] of plan.characters.entries()){
+    const result=characters[i];if(result?.id!==c.id||!Array.isArray(result.clips)||result.clips.length!==c.animations.length)throw new HttpError(400,'Karakter veya animasyon sırası uyuşmuyor.');
+    const folder=`${root}/${c.id}`;add(`${folder}/Character.png`,result.image);
+    const meta={schemaVersion:1,name:c.name,style:input.style==='pixel'?'pixel':'painted',pixelsPerUnit:64,pivotX:.5,pivotY:.1,fps:8,abilities:c.abilities,clips:[]};
+    for(const [j,a] of c.animations.entries()){
+      const clip=result.clips[j];if(clip?.id!==a.id||!Array.isArray(clip.frames)||clip.frames.length!==8)throw new HttpError(400,'Sekiz animasyon karesi gerekli.');
+      const sheet=add(`${folder}/Sheets/${a.id}.png`,clip.sheet);let dimensions;
+      const frames=clip.frames.map((f,k)=>{const path=`Animations/${a.id}/Frame_${String(k).padStart(3,'0')}.png`,png=add(`${folder}/${path}`,f);if(!dimensions)dimensions=[png.width,png.height];if(png.width!==dimensions[0]||png.height!==dimensions[1])throw new HttpError(400,'Animasyon kare boyutları uyuşmuyor.');return path;});
+      if(sheet.width!==dimensions[0]*4||sheet.height!==dimensions[1]*2)throw new HttpError(400,'Animasyon sheet ızgarası uyuşmuyor.');
+      meta.clips.push({id:a.id,name:a.name,loop:a.loop,frames,trigger:'Play_'+a.id.replace(/-/g,'_')});
+    }
+    files[`${folder}/project-character.json`]=JSON.stringify(meta,null,2);manifest.characters.push({id:c.id,name:c.name,role:c.role,description:c.description,palette:c.palette,metadata:`${c.id}/project-character.json`});
+  }
+  files[`${root}/project.json`]=JSON.stringify(manifest,null,2);
+  files['Assets/CharacterForge/Editor/CharacterForgeProject.cs']=editor;
+  files['README-PROJECT.txt']='CHARACTERFORGE GAME ASSET PROJECT\nCopy Assets into your Unity project. Let C# compile, then run Tools > CharacterForge > Build project characters. Every character receives its own sprite clips, Animator and prefab. Animator trigger names are listed in project-character.json. Power VFX are baked into the AI frames; gameplay damage, physics and cooldown controllers are not included. Inspect frame consistency, feet, anatomy, effects and transitions before selling. Unity Editor execution is not verified on the development host.\n';
+  return files;
+}

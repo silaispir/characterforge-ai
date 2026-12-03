@@ -1,18 +1,37 @@
-# Gemini bağlantısı — hazırlık
+# Gemini çizim bağlantısı — kullanıcıya ait anahtar
 
-Gemini için sunucu tarafında REST bağlantı modülü eklendi (`server/gemini.mjs`). Anahtar URL'ye veya tarayıcıya konmaz; istek sunucudan `x-goog-api-key` başlığıyla gider. Hata ayrıntıları temizlenir, otomatik tekrar veya başka sağlayıcıya geçiş yapılmaz. Dört bağlantı testi sahte servis yanıtlarıyla geçti. Gerçek Gemini üretimi çalıştırılmadı; bu bilgisayarda Gemini anahtarı henüz yok.
+Gemini artık tek karakter atölyesinde ve oyun projesi üretim hattında kullanılabilir. Her kullanıcı API anahtarını kendi sekmesindeki parola alanına girer. İstek sunucuya `X-Gemini-Api-Key` başlığıyla, oradan yalnızca Google'a `x-goog-api-key` başlığıyla iletilir. Anahtar IndexedDB, localStorage, proje ZIP'i, sunucu dosyası veya uygulama günlüklerine yazılmaz. Sayfa yenilendiğinde yeniden girilmesi gerekir. Gemini görselleri için sunucudaki GEMINI_API_KEY alanı kullanılmaz; sahibin anahtarına otomatik geçiş yoktur.
 
-**Bu hazırlık, arayüzde çalışan bir Gemini çizim motoru entegrasyonu değildir.** Görsel üretimin ücretli olması nedeniyle metin desteği / görsel üretimi kapsamı kullanıcı yanıtını bekliyor. Mevcut üretim motoru ve varsayılanlar değiştirilmedi; ücretli istek gönderilmedi.
+Üretim ücreti kullanıcının anahtarının bağlı olduğu Google projesine yansır. Uygulamanın kullanıcıdan API kredisi tahsil ettiği bir ödeme sistemi yoktur. Yerel ücretsiz motor varsayılan olarak korunur. Eski OpenAI sağlayıcısı ayrı bir özelliktir ve sunucudaki OPENAI_API_KEY ayarını kullanır; Gemini onun anahtarını kullanmaz.
 
-4 Aralık 2026'da Google'ın resmi fiyatlandırması kontrol edildi. `gemini-3.1-flash-lite` metin giriş/çıkışı için ücretsiz katman sunuyor. Görsel üreten Gemini modellerinin ücretsiz katman alanı ise "Not available" olarak listeleniyor. AI Studio veya Gemini uygulamasındaki erişim, API görsel kotasının da ücretsiz olduğunu göstermez. Ücretsiz katman kullanılabilirliği, kota ve proje faturalandırma durumunu Google AI Studio'dan kontrol et.
+## Çalıştırma
 
-Bilgisayarındaki `.env` dosyasına daha sonra anahtar eklemek için:
-
-```dotenv
-GEMINI_API_KEY=
-GEMINI_TEXT_MODEL=gemini-3.1-flash-lite
+```powershell
+npm run setup:images
+npm start
 ```
 
-Anahtarı sohbete veya GitHub'a gönderme. Bu alanların doldurulması tek başına uygulamadaki çizim motorunu değiştirmez.
+`setup:images` yalnızca Python ortamını ve Pillow'u hazırlar; diffusion modeli indirmez. Görsel işleme kontrolü ücretli API isteğinden önce yapılır. Model ayarları `.env.example` içindedir:
 
-Kaynaklar: [Google Gemini API fiyatlandırması](https://ai.google.dev/gemini-api/docs/pricing), [Generate Content / yapılandırılmış çıktı](https://ai.google.dev/gemini-api/docs/generate-content/structured-output), [Görsel üretimi](https://ai.google.dev/gemini-api/docs/generate-content/image-generation).
+```dotenv
+GEMINI_IMAGE_MODEL=gemini-nano-banana-2.1
+GEMINI_PLAN_MODEL=gemini-3.1-flash-lite
+```
+
+Anahtar bu dosyaya konmaz. Google AI Studio'da kullanıcının kendi projesinin görsel model erişimi, faturalandırması ve kullanım sınırları etkin olmalıdır. API model erişimi ve ücretleri Google'a bağlıdır; uygulama ücretsiz görsel kotası vaat etmez.
+
+## Tek karakter atölyesi
+
+Üretim motorundan **Gemini çizim · Kendi anahtarın** seç. Anahtarı gir, 1 çizim veya üç yön adayı için 3 isteği onayla. PNG referansıyla düzenleme desteklenir. Gemini PNG/JPEG/WebP yanıtı yerelde PNG/alfa olarak hazırlanır. Beyaz fon yalnızca kenara bağlı beyaz pikseller temizlenerek ayrılır; saç, beyaz giysi ve ekipman kenarlarını incele. Üç yön modu ayrıca görünür parça katmanlarını ve tahmini rig'i hazırlar; bu rig profesyonel anatomik segmentasyon değildir.
+
+## Oyun projesi
+
+[Proje üretim akışı](PROJECT.md), hikâye ve referanstan kadro planı; ardından karakter çizimleri ve gerçek AI pozlarından oluşan animasyon sheet'leri üretir. Güç kliplerindeki efektler karelere işlenir. Yerel tek-görsel mesh animasyonu bu akışın yerine kullanılmaz.
+
+Başarısız bir istekte otomatik tekrar veya başka bir sağlayıcıya geçiş yapılmaz. Birden çok isteğin bir kısmı tamamlanmışsa önceki istekler ücretlenmiş olabilir. Proje akışı tamamlanan varlıkları tarayıcıda saklar ve yalnızca açık kullanıcı isteğiyle eksiklerden devam eder.
+
+## Test kapsamı
+
+Anahtar ayrımı, iki farklı kullanıcının ödeme başlıkları, ücret onayı, 1/3 görsel sayısı, işleme eksikliğinde API'ye gitmeme, yarım işte durma, JSON plan, sprite ayırma ve ZIP akışı test edildi. Gerçek Gemini anahtarı bulunmadığı için bu oturumda Google'dan ücretli görsel alınmadı. Gerçek modelin sanat/animasyon kalitesi ve Unity Editor derlemesi hâlâ doğrulanmalıdır.
+
+Kaynaklar: [Google fiyatlandırması](https://ai.google.dev/gemini-api/docs/pricing), [Görsel üretimi](https://ai.google.dev/gemini-api/docs/generate-content/image-generation), [Yapılandırılmış yanıtlar](https://ai.google.dev/gemini-api/docs/generate-content/structured-output).

@@ -7,6 +7,7 @@ import { POWER_COLORS } from './powers.js';
 const $=id=>document.getElementById(id);
 const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false,assetKit:null,cutout:null,kitDirection:'front'};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
+let geminiUserKey="";
 let db, toastTimer, pendingDelete=null, connectionKnown=false, animator, demo;
 const sourceLabels={demo:'Kodla çizilmiş demo',concept:'Hazır konsept · AI çizimi',ai:'AI ile üretildi · Sonucu kontrol et',import:'İçe aktarılan PNG'};
 const styles={pixel:'PIXEL ART',painted:'BOYAMA',ink:'ÇİZGİ'};
@@ -72,30 +73,48 @@ function useSample(sample){
   $('name').value=sample.name;$('description').value=sample.description;$('revision').value='';$('view').value='threequarter';$('reference-input').value='';
   document.querySelectorAll('.palette input').forEach((el,i)=>el.value=sample.palette[i]);state.style='pixel';state.imageStyle='pixel';render();
 }
+function syncGeminiBilling(resetConsent=false){
+  const gemini=state.provider==='gemini',count=$('production-mode').checked?3:1;
+  $('gemini-settings').hidden=!gemini;$('gemini-user-key').disabled=!gemini||state.busy;$('gemini-user-key').required=gemini;
+  $('gemini-cost-consent').disabled=!gemini||state.busy;$('gemini-cost-consent').required=gemini;
+  if(resetConsent)$('gemini-cost-consent').checked=false;
+  $('gemini-cost-label').textContent=`Bu işlemde ${count} ücretli görsel isteği gönderileceğini ve bedelin kendi Google projemden karşılanacağını onaylıyorum.`;
+  $('production-note').textContent=gemini?'Açık: ön, yan ve arka adayları için 3 ücretli istek. Kapalı: 1 ücretli çizim. Yön ve karakter tutarlılığı sonuçta kontrol edilir.':'Ön, yan ve arka görünüm adayları; ayrı katmanlar ve düzenlenebilir iskelet. Tek görselden daha uzun sürer. Yön ve karakter tutarlılığı sonuçta kontrol edilir.';
+  $('production-mode').disabled=state.busy||state.provider==='openai';
+  if(gemini){state.configured=geminiUserKey.length>=16&&Boolean(state.geminiProcessingReady);$('connection-text').textContent=state.configured?'Gemini · Kendi anahtarın':'Gemini · Anahtar gerekli';$('connection-button').classList.toggle('ready',state.configured);}
+  $('generate-label').textContent=state.busy?'Karakter hazırlanıyor…':gemini?(state.configured?`${count} ücretli görsel üret`:'Gemini bağlantısını hazırla'):state.configured?'Karakter oluştur':state.provider==='local'?'Ücretsiz motoru kur':'AI bağlantısını kur';
+}
 async function connection(showResult=false){
-  const local=state.provider==='local';
-  $('local-generation').hidden=!local;
-  for(const input of $('local-generation').querySelectorAll('input,select'))input.disabled=!local||state.busy;
-  $('local-setup').hidden=!local;$('openai-setup').hidden=local;
-  $('provider-note').textContent=local?'Yerel model daha yavaş ve talimata uyumu sınırlıdır. Arka plan yerel U2NetP modeliyle ayrılır; saç ve kıyafet kenarlarını kontrol et. Elektrik ve donanım kaynaklarını kullanır.':'OpenAI API ücretlidir. ChatGPT aboneliği API kullanımını kapsamaz. Betimleme ve referans görsel üretim sırasında OpenAI’a gönderilir.';
-  $('generation-note').textContent=local?'Yerel model: API anahtarı ve üretim ücreti yok. Bilgisayarında çalışır.':'Her üretim bir görsel oluşturur. OpenAI API kullanımı ücretlidir.';
-  try{const res=await fetch('/api/status');if(!res.ok)throw new Error();const data=await res.json();const active=data.providers?.[state.provider]||data;state.configured=active.configured;connectionKnown=true;
+  const local=state.provider==='local',gemini=state.provider==='gemini';
+  $('local-generation').hidden=!local;for(const input of $('local-generation').querySelectorAll('input,select'))input.disabled=!local||state.busy;
+  $('local-setup').hidden=!local;$('openai-setup').hidden=local||gemini;$('gemini-setup').hidden=!gemini;
+  $('provider-note').textContent=local?'Yerel model bilgisayarında çalışır; API ücreti yoktur. Üretilen çizimi ve arka plan kenarlarını kontrol et.':gemini?'Gemini çizim ücretlidir. Her kullanıcı kendi anahtarını kullanır; ücret kendi Google projesine yansır. Anahtar üretim sırasında sunucu üzerinden Google’a iletilir. Ortak bir Gemini anahtarına geçiş yapılmaz.':'OpenAI API ücretlidir. Bu eski sağlayıcı, sunucudaki OPENAI_API_KEY ayarını kullanır; Gemini kullanıcı anahtarından ayrıdır.';
+  $('generation-note').textContent=local?'Yerel model: API anahtarı ve üretim ücreti yok. Bilgisayarında çalışır.':gemini?'Kendi Gemini anahtarın · Ücret Google hesabına yansır · Anahtar kaydedilmez.':'OpenAI API kullanımı ücretlidir.';
+  try{
+    const res=await fetch('/api/status');if(!res.ok)throw new Error();const data=await res.json(),active=data.providers?.[state.provider]||data;
+    state.geminiProcessingReady=Boolean(data.providers?.gemini?.processingReady);state.configured=Boolean(active.configured);connectionKnown=true;
     $('latest-button').hidden=!data.providers?.local?.hasLatest;
-    $('art-model-note').hidden=!local;$('art-model-note').textContent=active.artUpgrade?'Şu an temel SD 1.5 kurulu. Çizim modelini DreamShaper 8’e yükseltmek için npm run setup:local çalıştır. Hazır konsept, bu motorun çıktısı değildir.':`Çizim motoru: ${active.model}. Hazır konseptten farklı sonuçlar üretir.`;
+    $('art-model-note').hidden=!local;$('art-model-note').textContent=active.artUpgrade?'Temel SD 1.5 kurulu. Hazır konseptler bu motorun çıktısı değildir.':`Çizim motoru: ${active.model}.`;
+    $('gemini-model-note').textContent=gemini?`Model: ${active.model}. ${state.geminiProcessingReady?'Görsel işleme hazır. Anahtarın geçerliliği yalnızca üretimde doğrulanır.':'Görsel işleme için npm run setup:images gerekli. Henüz ücretli istek gönderilmez.'}`:'';
     $('connection-text').textContent=state.configured?(local?'Yerel AI · Ücretsiz':'OpenAI API · Ücretli'):(local?'Yerel model kurulumu gerekli':'OpenAI API bağlı değil');$('connection-button').classList.toggle('ready',state.configured);
-    $('generate-label').textContent=state.configured?'Karakter oluştur':local?'Ücretsiz motoru kur':'AI bağlantısını kur';
-    $('connection-result').textContent=showResult?(state.configured?`Bağlantı hazır. Model: ${active.model}`:local?'Yerel modelin kurulumu henüz tamamlanmadı. npm run setup:local komutunu çalıştır.':'Henüz API anahtarı bulunamadı. .env dosyasını kaydedip sunucuyu yeniden başlat.') : '';
-    if(showResult&&state.configured)toast('AI bağlantısı hazır. Artık karakter üretebilirsin.');
+    syncGeminiBilling();
+    $('connection-result').textContent=showResult?(gemini?(state.geminiProcessingReady?'Gemini bağlantısı hazırlandı. Atölyede kendi anahtarını gir; ücretli istek sayısını onayla.':'Görsel işleme bileşeni gerekli: npm run setup:images.'):state.configured?`Bağlantı hazır. Model: ${active.model}`:'Sağlayıcı kurulumu veya anahtarı henüz hazır değil.') : '';
+    if(showResult)toast(gemini?'Gemini ayarları güncellendi. Üretim isteği gönderilmedi.':state.configured?'AI bağlantısı hazır.':'Sağlayıcı ayarlarını tamamla.');
   }catch{state.configured=false;connectionKnown=false;$('connection-text').textContent='Sunucuya ulaşılamıyor';$('generate-label').textContent='Bağlantıyı kontrol et';if(showResult)$('connection-result').textContent='Sunucuya ulaşılamıyor. npm start ile başlatıp tekrar dene.';}
 }
-function busy(value){state.busy=value;if(value)animator?.pause();$('generation-overlay').hidden=!value;document.querySelectorAll('main button,main input,main textarea,main select').forEach(el=>el.disabled=value);$('generate-label').textContent=value?'Karakter hazırlanıyor…':state.configured?'Karakter oluştur':'AI bağlantısını kur';if(!value){$('reuse-seed').disabled=state.generation?.seed==null;for(const input of $('local-generation').querySelectorAll('input,select'))input.disabled=state.provider!=='local';}}
+$('gemini-user-key').addEventListener('input',()=>{geminiUserKey=$('gemini-user-key').value.trim();syncGeminiBilling(true);});
+$('gemini-forget-key').addEventListener('click',()=>{geminiUserKey='';$('gemini-user-key').value='';syncGeminiBilling(true);toast('Gemini anahtarı bu sekmeden silindi.');});
+$('production-mode').addEventListener('change',()=>syncGeminiBilling(true));
+window.addEventListener('pagehide',()=>{geminiUserKey='';$('gemini-user-key').value='';$('gemini-cost-consent').checked=false;});
+
+function busy(value){state.busy=value;if(value)animator?.pause();$('generation-overlay').hidden=!value;document.querySelectorAll('main button,main input,main textarea,main select').forEach(el=>el.disabled=value);$('generate-label').textContent=value?'Karakter hazırlanıyor…':state.configured?'Karakter oluştur':'AI bağlantısını kur';if(!value){$('reuse-seed').disabled=state.generation?.seed==null;for(const input of $('local-generation').querySelectorAll('input,select'))input.disabled=state.provider!=='local';}syncGeminiBilling();}
 async function generate(edit=false){
   if(state.busy)return;
   if(!connectionKnown)await connection();
   if(!state.configured){$('connection-dialog').showModal();return;}
   if(!validBrief()||!$('brief-form').reportValidity())return;
   if(edit&&!$('revision').value.trim()){toast('Nasıl bir değişiklik istediğini yaz.',true);$('revision').focus();return;}
-  const data={...brief(),provider:state.provider,production:state.provider==='local'&&$('production-mode').checked,generation:generationSettings(),revision:edit?$('revision').value.trim():''};
+  const data={...brief(),provider:state.provider,production:['local','gemini'].includes(state.provider)&&$('production-mode').checked,billingConsent:state.provider==='gemini'&&$('gemini-cost-consent').checked,approvedImageRequests:$('production-mode').checked?3:1,generation:generationSettings(),revision:edit?$('revision').value.trim():''};
   if(edit){const ref=document.createElement('canvas');paint(ref,1024,'original');data.reference=ref.toDataURL('image/png');}
   else if(state.reference)data.reference=state.reference;
   const started=Date.now();busy(true);
@@ -108,13 +127,13 @@ async function generate(edit=false){
     try{const info=await(await fetch('/api/status')).json();const p=info.providers?.local?.progress;$('generation-time').textContent=p?`${elapsed} sn · ${p.stage}${p.step!=null?` · ${p.step}/${p.total}`:''}`:`${elapsed} sn · Yerel motor hazırlanıyor…`;}catch{}finally{polling=false;}
   },2000);
   try{
-    const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json',...(state.provider==='gemini'?{'X-Gemini-Api-Key':geminiUserKey}:{})},body:JSON.stringify(data)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'Karakter üretilemedi.');
     const image=await loadImage(result.image);state.image=image;state.imageStyle=data.style;state.source='ai';state.sourceWidth=image.width;state.sourceHeight=image.height;state.sampleId=null;state.flip=false;state.zoom=1;state.id=null;state.createdAt=result.createdAt;state.model=result.model;
     state.generation=result.generation||null;state.promptTruncated=Boolean(result.promptTruncated);$('revision').value='';await attachAssetKit(result.assetKit);animator.restore(generatedAnimation());render();
     try{await saveCharacter(false);toast('Karakterin hazır ve koleksiyonuna kaydedildi.');}catch{toast('Karakterin hazır. Tarayıcıya kaydedilemedi; PNG olarak indirerek yedekle.',true);}
   }catch(error){toast(error.message||'Üretim tamamlanamadı. İnternet bağlantını kontrol et.',true);}
-  finally{clearInterval(timer);busy(false);animator.refresh();}
+  finally{clearInterval(timer);$('gemini-cost-consent').checked=false;busy(false);animator.refresh();}
 }
 
 function generatedAnimation(characterName=$('name').value){
@@ -208,7 +227,7 @@ document.querySelectorAll('.palette input').forEach(el=>el.addEventListener('inp
 $('description').addEventListener('input',()=>{$('prompt-count').textContent=`${$('description').value.length} / 2400`;});
 $('brief-form').addEventListener('submit',e=>{e.preventDefault();generate();});$('revise-button').addEventListener('click',()=>generate(true));
 $('connection-button').addEventListener('click',()=>{$('connection-dialog').showModal();});$('refresh-connection').addEventListener('click',()=>connection(true));
-$('provider').addEventListener('change',()=>{state.provider=$('provider').value;connectionKnown=false;connection(true);});
+$('provider').addEventListener('change',()=>{state.provider=$('provider').value;syncGeminiBilling(true);connectionKnown=false;connection(true);});
 $('framing').addEventListener('change',render);
 $('edit-strength').addEventListener('input',()=>{$('strength-value').textContent=`%${$('edit-strength').value}`;});
 $('reuse-seed').addEventListener('click',()=>{if(state.generation?.seed!=null){$('seed').value=state.generation.seed;toast('Son tasarım kodu yeni üretim için seçildi.');}});

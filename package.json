@@ -1,15 +1,16 @@
 {
   "name": "characterforge-ai",
-  "version": "0.8.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "description": "A local-first AI character studio for Unity developers",
   "engines": { "node": ">=22.15.0" },
   "scripts": {
+    "setup:images": "node scripts/setup-images.mjs",
     "setup:local": "node scripts/setup-local.mjs",
     "dev": "node --watch --env-file-if-exists=.env server/index.mjs",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check server/index.mjs && node --check server/domain.mjs && node --check server/zip.mjs && node --check server/local-ai.mjs && node --check public/app.js && node --check public/sprites.js && node --check public/framing.js && node --check public/animation.js && node --check public/cutout.js && node --check public/mesh.js && node --check public/powers.js && node --check public/world.js && node --check public/test-scene.js && node --check public/sheet.js && node --check public/animation-editor.js && node --check server/character-set.mjs && node --check server/animation.mjs && node --check scripts/setup-local.mjs"
+    "check": "node --check server/index.mjs && node --check server/domain.mjs && node --check server/zip.mjs && node --check server/local-ai.mjs && node --check public/project-studio.js && node --check public/app.js && node --check public/sprites.js && node --check public/framing.js && node --check public/animation.js && node --check public/cutout.js && node --check public/mesh.js && node --check public/powers.js && node --check public/world.js && node --check public/test-scene.js && node --check public/sheet.js && node --check public/animation-editor.js && node --check server/project.mjs && node --check server/gemini.mjs && node --check server/asset-processing.mjs && node --check scripts/setup-images.mjs && node --check server/character-set.mjs && node --check server/animation.mjs && node --check scripts/setup-local.mjs"
   }
 }

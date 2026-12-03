@@ -1,6 +1,8 @@
 # CharacterForge AI
 
-Unity için AI destekli, yerel çalışan 2D karakter atölyesi. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
+Oyun hikâyesi veya referanstan karakter kadrosu, PNG ve animasyon varlıkları hazırlayan Unity odaklı bir üretim stüdyosu. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
+
+**v0.10:** [Oyun projesi oluştur](http://127.0.0.1:4317/project.html): hikâye/referans → AI kadro ve hareket planı → karakter çizimleri → her klip için 8 gerçek AI pozu → tek Unity ZIP’i. Gemini çizimi her kullanıcının kendi API anahtarıyla yapılır. Ücretsiz yerel atölye korunur. [Proje akışı](PROJECT.md) · [Gemini bağlantısı](GEMINI.md).
 
 **v0.8:** Betimlemeden üç yön adayı, görünür parça katmanları, tahmini iskelet ve katmanlı Unity seti üretim akışı. **Gerçek SD 1.5 testleri profesyonel çizim/yön tutarlılığı kabulünü geçmedi.** [Gerçek üretim test sonuçları](GENERATION-ACCEPTANCE.md).
 
@@ -94,7 +96,7 @@ npm test
 
 Testler: betimleme doğrulama, PNG boyutu, ZIP CRC/binary bütünlüğü, Unity metadata, HTTP istek işleyicisi, çapraz kaynak istek engeli ve API anahtarı eksikliği. Üretim/düzenleme bağlantısı sahte servis yanıtlarıyla test edilir; gerçek API üretimi test sırasında çağrılmaz. HTTP testleri ağ soketi açmadan gerçek istek işleyicisini çalıştırır.
 
-Otuz beş Node testi ve dokuz Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
+Kırk sekiz Node testi ve on iki Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
 
 ## Mimari
 
@@ -124,3 +126,7 @@ API referansları: [OpenAI Images](https://developers.openai.com/api/reference/r
 Katmanlı set ZIP içindeki Assets klasörünü Unity projesine kopyala; **Build layered rigs** ile her yön için düzenlenebilir hiyerarşi/prefab ve dört temel klip oluştur. **Validate layered rigs** yapısal kontrol menüsüdür; bu bilgisayarda Unity Editor bulunmadığından henüz çalıştırılmadı. Web güç efektleri bu prefabın parçası değildir; efektli PNG klipleri ayrı animasyon paketindedir.
 
 Sunucu çalışırken gerçek model testini yeniden yürütmek için `python scripts/acceptance-local.py --case all --steps 16` çalıştır. Bu uzun süren bir GPU testidir; unit testlerde otomatik başlatılmaz. Her istek, seed, süre, PNG ve rapor yerel kabul testi klasörüne yazılır. Rapor dosyasının oluşması görsel kabul anlamına gelmez. [Gözlenen başarısızlıklar ve test kapsamı](GENERATION-ACCEPTANCE.md).
+
+## Yeni proje üretim hattı
+
+Sunucuyu başlattıktan sonra `/project.html` aç. Gemini için diffusion modeli yerine yalnızca `npm run setup:images` ile hafif görsel işleme kurulumu yeterlidir. API anahtarını atölyede veya proje sayfasındaki parola alanına gir; bu sekmede tutulur. Proje sayfası AI üretim planını ve toplam görsel sayısını gösterir; açık onay olmadan çizime başlamaz. [Kullanım, kapsam ve doğrulama durumu](PROJECT.md).

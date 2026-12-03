@@ -7,13 +7,19 @@ import { createZip } from './zip.mjs';
 import { localStatus, runLocal, readLatestLocal } from './local-ai.mjs';
 import { validateAnimation, animationFiles } from './animation.mjs';
 import {characterSetFiles} from './character-set.mjs';
+import {generateGeminiImages,userGeminiKey,DEFAULT_GEMINI_IMAGE_MODEL} from './gemini.mjs';
+import {processCloudImages,assetProcessingReady} from './asset-processing.mjs';
+import {validateProjectRequest,validateProjectPlan,planProject,generateProjectSheet,projectFiles} from './project.mjs';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 const importer = await readFile(new URL('../unity/Editor/CharacterForgeImporter.cs', import.meta.url), 'utf8');
 const animationImporter = await readFile(new URL('../unity/Editor/CharacterForgeAnimation.cs', import.meta.url), 'utf8');
 const rigImporter = await readFile(new URL('../unity/Editor/CharacterForgeRig.cs', import.meta.url), 'utf8');
+const projectImporter = await readFile(new URL('../unity/Editor/CharacterForgeProject.cs', import.meta.url), 'utf8');
 const MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
 const KEY = process.env.OPENAI_API_KEY?.trim();
+const GEMINI_IMAGE_MODEL=process.env.GEMINI_IMAGE_MODEL||DEFAULT_GEMINI_IMAGE_MODEL;
+const GEMINI_PLAN_MODEL=process.env.GEMINI_PLAN_MODEL||'gemini-3.1-flash-lite';
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png':'image/png', '.webp':'image/webp', '.gif':'image/gif' };
 const headers = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -31,7 +37,7 @@ async function body(req, maxBytes = 13 * 1024 * 1024) {
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Geçersiz JSON.'); }
 }
-export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fetch, localStatusImpl = localStatus, localRunner = runLocal } = {}) {
+export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fetch, localStatusImpl = localStatus, localRunner = runLocal,geminiImageModel=GEMINI_IMAGE_MODEL,geminiPlanModel=GEMINI_PLAN_MODEL,cloudProcessor=processCloudImages,cloudReady=assetProcessingReady } = {}) {
   let generating = false;
   return http.createServer(async (req, res) => {
     try {
@@ -41,23 +47,37 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.8.0', busy: generating,
-        providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel } }
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.10.0', busy: generating,
+        providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel },gemini:{available:true,configured:false,requiresUserKey:true,model:geminiImageModel,planModel:geminiPlanModel,processingReady:await cloudReady(),paid:true,billing:'user-owned-key'} }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {
         const input = await body(req), brief = validateBrief(input);
         const reference = input.reference ? decodePng(input.reference) : null;
         if (brief.revision && !reference) throw new HttpError(400, 'Düzenleme için referans karakter gerekli.');
         const provider = input.provider || 'local';
-        if (!['local', 'openai'].includes(provider)) throw new HttpError(400, 'Geçersiz üretim motoru.');
+        if (!['local', 'openai','gemini'].includes(provider)) throw new HttpError(400, 'Geçersiz üretim motoru.');
         if(input.production!=null&&typeof input.production!=='boolean')throw new HttpError(400,'Geçersiz karakter seti seçimi.');
-        if(input.production&&provider!=='local')throw new HttpError(400,'Karakter seti üretimi şu an ücretsiz yerel motorla kullanılabilir.');
+        if(input.production&&!['local','gemini'].includes(provider))throw new HttpError(400,'Karakter seti üretimi yerel motor veya kendi anahtarınla Gemini üzerinden kullanılabilir.');
         if (generating) throw new HttpError(429, 'Bir karakter zaten üretiliyor. Tamamlandıktan sonra tekrar dene.');
         if (provider === 'local') {
           const generation = validateGeneration(input.generation);
           generating = true;
           try { return json(res, 200, await localRunner(brief, input.reference || null, generation, input.production===true)); }
           finally { generating = false; }
+        }
+        if(provider==='gemini'){
+          const customerKey=userGeminiKey(req.headers['x-gemini-api-key']),count=input.production?3:1;
+          if(input.billingConsent!==true||input.approvedImageRequests!==count)throw new HttpError(400,`${count} ücretli görsel isteği için kullanım onayını işaretle.`);
+          if(!/^gemini-[a-z0-9._-]{1,90}$/i.test(geminiImageModel))throw new HttpError(503,'Sunucudaki Gemini model ayarı geçersiz.');
+          if(!(await cloudReady()))throw new HttpError(503,'Görsel işleme bileşeni hazır değil. npm run setup:images komutunu çalıştır. Gemini isteği gönderilmedi.');
+          generating=true;let completed=0;
+          try{
+            const views=await generateGeminiImages({brief,reference:input.reference||null,production:input.production===true,apiKey:customerKey,model:geminiImageModel,fetchImpl,onImage:()=>{completed++;}});
+            const result=await cloudProcessor({views,production:input.production===true,model:geminiImageModel});decodePng(result.image);
+            return json(res,200,{...result,model:geminiImageModel,provider:'gemini',source:'ai',createdAt:new Date().toISOString(),billing:{provider:'Google',account:'user-owned-key',imageRequests:count}});
+          }catch(error){
+            throw new HttpError(error.status||502,(error.status?error.message:'Gemini üretimi tamamlanamadı.')+` ${completed} görsel yanıtı alındı. Gönderilen istekler ücretlenmiş olabilir; yeniden denemeden önce Google kullanımını kontrol et.`);
+          }finally{generating=false;}
         }
         if (!apiKey) throw new HttpError(503, 'AI bağlantısı kurulmamış. .env dosyasına OPENAI_API_KEY ekleyip uygulamayı yeniden başlat. Örnekler ve PNG içe aktarma çalışır.');
         generating = true;
@@ -84,6 +104,26 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
           decodePng(image);
           return json(res, 200, { image, model: imageModel, provider:'openai', createdAt: new Date().toISOString() });
         } finally { generating = false; }
+      }
+      if(req.method==='POST'&&url.pathname==='/api/project-plan'){
+        const input=await body(req),request=validateProjectRequest(input),key=userGeminiKey(req.headers['x-gemini-api-key']);
+        if(input.textConsent!==true)throw new HttpError(400,'Plan için bir Gemini metin isteğini onayla.');
+        if(generating)throw new HttpError(429,'Başka bir üretim sürüyor.');generating=true;
+        try{const plan=await planProject(request,{apiKey:key,model:geminiPlanModel,fetchImpl});return json(res,200,{plan,model:geminiPlanModel,billing:{account:'user-owned-key',textRequests:1}});}finally{generating=false;}
+      }
+      if(req.method==='POST'&&url.pathname==='/api/project-sheet'){
+        const input=await body(req),key=userGeminiKey(req.headers['x-gemini-api-key']),plan=validateProjectPlan(input.plan);
+        const character=plan.characters.find(c=>c.id===input.characterId),animation=character?.animations.find(a=>a.id===input.animationId);
+        if(!character||!animation||!['pixel','painted','ink'].includes(input.style)||!['front','side','threequarter'].includes(input.view)||!['1K','2K'].includes(input.resolution))throw new HttpError(400,'Proje animasyon isteği geçersiz.');
+        decodePng(input.reference);if(input.billingConsent!==true||input.approvedImageRequests!==1)throw new HttpError(400,'Bir ücretli animasyon sheet isteği için onay gerekli.');
+        if(generating)throw new HttpError(429,'Başka bir üretim sürüyor.');
+        if(!(await cloudReady()))throw new HttpError(503,'Görsel işleme bileşeni gerekli. npm run setup:images. Ücretli istek gönderilmedi.');
+        generating=true;
+        try{const image=await generateProjectSheet({character,animation,reference:input.reference,style:input.style,view:input.view,resolution:input.resolution,model:geminiImageModel,apiKey:key,fetchImpl});const result=await cloudProcessor({mode:'sheet',image});return json(res,200,{...result,id:animation.id,model:geminiImageModel,billing:{account:'user-owned-key',imageRequests:1}});}
+        catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Animasyon üretilemedi.')+' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.');}finally{generating=false;}
+      }
+      if(req.method==='POST'&&url.pathname==='/api/export-project'){
+        const archive=createZip(projectFiles(await body(req,192*1024*1024),projectImporter));res.writeHead(200,{...headers,'Content-Type':'application/zip','Content-Disposition':'attachment; filename="characterforge-project-unity.zip"'});return res.end(archive);
       }
       if(req.method==='POST'&&url.pathname==='/api/export-character-set'){
         const files=characterSetFiles(await body(req,48*1024*1024),rigImporter);
