@@ -47,11 +47,11 @@ def main():
     import torch
     from PIL import Image
     from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline, EulerDiscreteScheduler
-    from image_utils import remove_edge_background
+    from segment import cutout, pixelize
     payload = json.load(sys.stdin)
     brief = payload['brief']
     reference = payload.get('reference')
-    text = brief['description']
+    text = brief['name'] + '. ' + brief['description']
     if brief.get('revision'):
         text = brief['revision'] + '. ' + text
     translated = translate(text)
@@ -74,7 +74,7 @@ def main():
             pipe.enable_model_cpu_offload()
     else:
         pipe.to('cpu')
-    styles = {'pixel': 'pixel art, crisp game sprite', 'painted': 'stylized hand painted 2D game art', 'ink': 'ink outlines, cel shaded 2D art'}
+    styles = {'pixel': 'cute chibi fantasy illustration, detailed face', 'painted': 'stylized fantasy game illustration', 'ink': 'clean lineart, flat cel shading'}
     views = {'front': 'front view', 'side': 'side view facing right', 'threequarter': 'three quarter view'}
     # CLIP has a short context window; put layout and style before the brief.
     names = {'purple':(145,90,210), 'teal':(50,185,170), 'gold':(225,180,80), 'green':(70,145,75), 'blue':(60,105,195), 'red':(185,60,65), 'pink':(220,135,175), 'black':(30,30,40), 'white':(235,235,240), 'brown':(125,85,50)}
@@ -82,12 +82,13 @@ def main():
     for color in brief['palette'][:2]:
         rgb = tuple(int(color[i:i+2], 16) for i in (1,3,5))
         color_names.append(min(names, key=lambda name: sum((a-b)**2 for a,b in zip(rgb,names[name]))))
-    prompt = f"full body single game character, plain white background, {styles[brief['style']]}, {views[brief['view']]}, {' and '.join(color_names)} palette, " + ' '.join(translated.split()[:32])
-    negative = 'cropped, out of frame, multiple characters, text, watermark, scenery, landscape, frame, bad anatomy, extra limbs, extra fingers, blurry'
-    steps = max(8, min(40, int(os.environ.get('LOCAL_AI_STEPS', '16'))))
+    prompt = f"full body game character, visible face, isolated on white, {styles[brief['style']]}, {views[brief['view']]}, {' and '.join(color_names)} colors, " + ' '.join(translated.split()[:32])
+    negative = 'voxel, minecraft, mosaic, grid, graph paper, checkered background, cropped, out of frame, multiple characters, text, watermark, scenery, landscape, frame, bad anatomy, extra limbs, extra fingers, blurry'
+    steps = max(8, min(40, int(os.environ.get('LOCAL_AI_STEPS', '24'))))
+    total_steps = max(1, int(steps * 0.48)) if reference else steps
     seed = secrets.randbelow(2**31)
     def callback(pipeline, step, timestep, kwargs):
-        progress('Karakter çiziliyor', step + 1, steps)
+        progress('Karakter çiziliyor', step + 1, total_steps)
         return kwargs
     args = dict(prompt=prompt, negative_prompt=negative, num_inference_steps=steps,
                 guidance_scale=7.0, generator=torch.Generator(device='cpu').manual_seed(seed),
@@ -101,7 +102,7 @@ def main():
         args.update(image=rgb.resize((512, 512), Image.Resampling.LANCZOS), strength=0.48)
     else:
         args.update(width=512, height=512)
-    progress('Karakter çiziliyor', 0, steps)
+    progress('Karakter çiziliyor', 0, total_steps)
     with torch.inference_mode():
         result = pipe(**args)
     if result.nsfw_content_detected and any(result.nsfw_content_detected):
@@ -109,11 +110,13 @@ def main():
     image = result.images[0]
     if image.convert('L').getextrema()[1] < 5:
         raise RuntimeError('Model geçerli bir görsel üretemedi. Bellek ve hassasiyet ayarlarını kontrol et.')
-    progress('Beyaz kenar zemini temizleniyor')
-    image = remove_edge_background(image)
+    progress('Karakter arka plandan ayrılıyor')
+    image = cutout(image)
+    if brief['style'] == 'pixel':
+        image = pixelize(image)
     buffer = io.BytesIO()
     image.save(buffer, format='PNG')
-    progress('Tamamlandı', steps, steps)
+    progress('Tamamlandı', total_steps, total_steps)
     print(json.dumps({'image': 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode(),
                       'model': 'Stable Diffusion 1.5 · local', 'seed': seed,
                       'device': gpu_name, 'translatedPrompt': translated}, ensure_ascii=True))

@@ -22,6 +22,20 @@ def digest(path):
             value.update(data)
     return value.hexdigest()
 
+def download_cutout():
+    path = MODELS / 'u2netp.onnx'
+    expected = '8e83ca70e441ab06c318d82300c84806'
+    if path.is_file() and hashlib.md5(path.read_bytes()).hexdigest() == expected:
+        return
+    print('Downloading local foreground mask model (U2NetP)...', flush=True)
+    url = 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx'
+    with urlopen(url, timeout=60) as response:
+        data = response.read()
+    if hashlib.md5(data).hexdigest() != expected:
+        raise RuntimeError('Foreground model checksum does not match its published checksum.')
+    MODELS.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
 def download(repo, revision, entry, destination):
     path = destination / entry['rfilename']
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,7 +106,8 @@ def main():
                 MODELS / 'translator' / 'config.json']
     if not all(p.is_file() for p in required):
         raise RuntimeError('Model download is incomplete; run setup again.')
-    (MODELS / 'ready.json').write_text(json.dumps({'model': SD_MODEL, 'translator': TRANSLATOR, 'revisions': revisions}), encoding='utf-8')
+    download_cutout()
+    (MODELS / 'ready.json').write_text(json.dumps({'model': SD_MODEL, 'translator': TRANSLATOR, 'revisions': revisions, 'foreground':'U2NetP'}), encoding='utf-8')
     print('Local AI model files are ready. No API key is needed.', flush=True)
 
 if __name__ == '__main__':

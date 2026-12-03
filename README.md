@@ -41,11 +41,11 @@ Atölyede **Bu bilgisayarda · Ücretsiz** motorunu seç. API anahtarı veya üc
 
 Stable Diffusion 1.5 512×512 görsel üretir. Türkçe metin Helsinki-NLP çeviri modeliyle **bilgisayarında** İngilizceye çevrilir. Kurulumdan sonra üretim sırasında modeller çevrimdışı yüklenir; metinler üçüncü taraf servise gönderilmez. Üretim başına API ücreti yoktur; elektrik, RAM ve GPU kullanılır.
 
-GTX 1650 / 1660 kartlarında tam hassasiyet ve katman bazında CPU offload kullanılır. Bu düşük VRAM kullanımını önceler ve yavaş olabilir. Her işten sonra Python süreci kapanarak GPU belleğini serbest bırakır. Varsayılan 16 adım; `.env` içinde `LOCAL_AI_STEPS=8`–`40` ile değiştirilebilir.
+GTX 1650 / 1660 kartlarında tam hassasiyet ve katman bazında CPU offload kullanılır. Bu düşük VRAM kullanımını önceler ve yavaş olabilir. Her işten sonra Python süreci kapanarak GPU belleğini serbest bırakır. Varsayılan 24 adım; `.env` içinde `LOCAL_AI_STEPS=8`–`40` ile değiştirilebilir.
 
-Yerel model, karmaşık talimatlara uyum ve karakter tutarlılığı açısından sınırlıdır. Açık beyaz arka plan istenir; yalnızca kenarlara bağlı beyaza yakın bölgeler basit bir yöntemle şeffaflaştırılır. Bu işlem anlamsal segmentasyon değildir; beyaz saç ve kıyafet kenarlarını kontrol et. İçe aktarılan PNG dosyaları bu temizleme işleminden geçirilmez. Renk paleti yaklaşık renk adlarıyla yönlendirilir; kesin renk eşleşmesi garanti edilmez.
+Yerel model, karmaşık talimatlara uyum ve karakter tutarlılığı açısından sınırlıdır. Arka plan yerel U2NetP modeliyle ayrılır; saç, kıyafet ve ekipman kenarlarını kontrol et. Yerel Pixel Art modu önce bir karakter illüstrasyonu üretir; bunu 64×64 ızgara, 24 renk ve keskin alfa kenarlarıyla piksele dönüştürür. İçe aktarılan PNG dosyaları bu temizleme işleminden geçirilmez. Renk paleti yaklaşık renk adlarıyla yönlendirilir; kesin renk eşleşmesi garanti edilmez.
 
-Model kartları: [Stable Diffusion 1.5 / CreativeML OpenRAIL-M](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5), [Helsinki-NLP Türkçe–İngilizce](https://huggingface.co/Helsinki-NLP/opus-mt-tr-en). Kullanım koşulları model kartlarında yer alır.
+Model kartları: [Stable Diffusion 1.5 / CreativeML OpenRAIL-M](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5), [Helsinki-NLP Türkçe–İngilizce](https://huggingface.co/Helsinki-NLP/opus-mt-tr-en). [U2Net / Apache 2.0](https://github.com/xuebinqin/U-2-Net) arka plan modeli de yerel olarak kullanılır. Kullanım koşulları model kartlarında yer alır.
 
 ## İsteğe bağlı ücretli OpenAI bağlantısı
 
@@ -83,7 +83,7 @@ npm test
 
 Testler: betimleme doğrulama, PNG boyutu, ZIP CRC/binary bütünlüğü, Unity metadata, HTTP istek işleyicisi, çapraz kaynak istek engeli ve API anahtarı eksikliği. Üretim/düzenleme bağlantısı sahte servis yanıtlarıyla test edilir; gerçek API üretimi test sırasında çağrılmaz. HTTP testleri ağ soketi açmadan gerçek istek işleyicisini çalıştırır.
 
-Sekiz Node testi ve iki Python görsel işleme testi bulunur. Python testlerini `python -m unittest discover -s tests -p test_image_utils.py` ile çalıştırabilirsin (Pillow gerekir). Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
+Sekiz Node testi ve üç Python görsel işleme testi bulunur. Python testlerini `python -m unittest discover -s tests -p test_image_utils.py` ile çalıştırabilirsin (Pillow gerekir). Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
 
 ## Mimari
 

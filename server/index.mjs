@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve, sep, extname } from 'node:path';
 import { HttpError, validateBrief, buildPrompt, decodePng, validateExport } from './domain.mjs';
 import { createZip } from './zip.mjs';
-import { localStatus, runLocal } from './local-ai.mjs';
+import { localStatus, runLocal, readLatestLocal } from './local-ai.mjs';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 const importer = await readFile(new URL('../unity/Editor/CharacterForgeImporter.cs', import.meta.url), 'utf8');
@@ -35,6 +35,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) throw new HttpError(403, 'Yalnızca yerel bağlantı kabul edilir.');
       if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) throw new HttpError(403, 'Bu kaynaktan istek kabul edilmiyor.');
       const url = new URL(req.url, `http://${req.headers.host}`);
+      if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
         configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.2.0', busy: generating,
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel } }
@@ -109,5 +110,8 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 4317);
-  createServer().listen(port, '127.0.0.1', () => console.log(`CharacterForge Studio: http://127.0.0.1:${port}\nAI: ${KEY ? 'configured' : 'not configured — demo and imports available'}`));
+  createServer().listen(port, '127.0.0.1', async () => {
+    const local = await localStatus();
+    console.log(`CharacterForge Studio: http://127.0.0.1:${port}\nFree local AI: ${local.configured ? 'ready' : 'run npm run setup:local'}\nOptional OpenAI API: ${KEY ? 'configured' : 'not configured'}`);
+  });
 }

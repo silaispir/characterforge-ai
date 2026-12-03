@@ -45,9 +45,10 @@ function useSample(sample){
 async function connection(showResult=false){
   const local=state.provider==='local';
   $('local-setup').hidden=!local;$('openai-setup').hidden=local;
-  $('provider-note').textContent=local?'Yerel model daha yavaş ve talimata uyumu sınırlıdır. Beyaz kenar zemini otomatik temizlenir; saç ve kıyafet kenarlarını kontrol et. Elektrik ve donanım kaynaklarını kullanır.':'OpenAI API ücretlidir. ChatGPT aboneliği API kullanımını kapsamaz. Betimleme ve referans görsel üretim sırasında OpenAI’a gönderilir.';
+  $('provider-note').textContent=local?'Yerel model daha yavaş ve talimata uyumu sınırlıdır. Arka plan yerel U2NetP modeliyle ayrılır; saç ve kıyafet kenarlarını kontrol et. Elektrik ve donanım kaynaklarını kullanır.':'OpenAI API ücretlidir. ChatGPT aboneliği API kullanımını kapsamaz. Betimleme ve referans görsel üretim sırasında OpenAI’a gönderilir.';
   $('generation-note').textContent=local?'Yerel model: API anahtarı ve üretim ücreti yok. Bilgisayarında çalışır.':'Her üretim bir görsel oluşturur. OpenAI API kullanımı ücretlidir.';
   try{const res=await fetch('/api/status');if(!res.ok)throw new Error();const data=await res.json();const active=data.providers?.[state.provider]||data;state.configured=active.configured;connectionKnown=true;
+    $('latest-button').hidden=!data.providers?.local?.hasLatest;
     $('connection-text').textContent=state.configured?(local?'Yerel AI · Ücretsiz':'OpenAI API · Ücretli'):(local?'Yerel model kurulumu gerekli':'OpenAI API bağlı değil');$('connection-button').classList.toggle('ready',state.configured);
     $('generate-label').textContent=state.configured?'Karakter oluştur':local?'Ücretsiz motoru kur':'AI bağlantısını kur';
     $('connection-result').textContent=showResult?(state.configured?`Bağlantı hazır. Model: ${active.model}`:local?'Yerel modelin kurulumu henüz tamamlanmadı. npm run setup:local komutunu çalıştır.':'Henüz API anahtarı bulunamadı. .env dosyasını kaydedip sunucuyu yeniden başlat.') : '';
@@ -145,6 +146,14 @@ $('provider').addEventListener('change',()=>{state.provider=$('provider').value;
 $('guide-nav').addEventListener('click',()=>$('guide-dialog').showModal());$('library-nav').addEventListener('click',async()=>{await renderLibrary();$('library-dialog').showModal();});$('studio-nav').addEventListener('click',()=>document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'}));
 document.querySelectorAll('.close-dialog').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $('save-button').addEventListener('click',()=>saveCharacter().catch(e=>toast(e.message||'Karakter kaydedilemedi.',true)));
+$('latest-button').addEventListener('click',async()=>{
+  if(state.busy)return;
+  try{
+    const response=await fetch('/api/local/latest');const result=await response.json();if(!response.ok)throw new Error(result.error);
+    const image=await loadImage(result.image);state.image=image;state.imageStyle=result.brief.style;state.style=result.brief.style;state.source='ai';state.sourceWidth=image.width;state.sourceHeight=image.height;state.id=null;state.createdAt=result.createdAt;state.model=result.model;state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;
+    $('name').value=result.brief.name;$('description').value=result.brief.description;$('view').value=result.brief.view;$('revision').value='';document.querySelectorAll('.palette input').forEach((el,i)=>el.value=result.brief.palette[i]);render();toast('Son yerel üretim atölyeye açıldı. Kaydet veya Unity paketi olarak indir.');
+  }catch(error){toast(error.message||'Son üretim açılamadı.',true);}
+});
 $('new-button').addEventListener('click',()=>{if(state.busy)return;useSample(SAMPLES[0]);$('name').value='Yeni karakter';$('description').value='';render();$('description').focus();toast('Yeni tasarım açıldı. Önizlemede başlangıç örneği gösteriliyor.');});
 $('reference-input').addEventListener('change',e=>importPng(e.target.files[0],true));$('clear-reference').addEventListener('click',()=>{state.reference=null;$('reference-input').value='';render();});
 $('import-button').addEventListener('click',()=>{if(!state.busy){$('import-input').value='';$('import-input').click();}});$('import-input').addEventListener('change',e=>importPng(e.target.files[0]));

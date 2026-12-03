@@ -8,11 +8,20 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const python = resolve(root, '.local', 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const progressPath = resolve(root, '.local/progress.json');
 export async function localStatus() {
-  let installed = false, ready = false, progress = null;
+  let installed = false, ready = false, progress = null, hasLatest = false;
   try { await access(python); installed = true; } catch {}
-  try { await access(resolve(root, '.local/models/ready.json')); await access(resolve(root, '.local/runtime-ready.json')); ready = installed; } catch {}
+  try { await access(resolve(root, '.local/models/ready.json')); await access(resolve(root, '.local/models/u2netp.onnx')); const runtime=JSON.parse(await readFile(resolve(root, '.local/runtime-ready.json'),'utf8')); ready = installed && Boolean(runtime.onnx); } catch {}
   try { progress = JSON.parse(await readFile(progressPath, 'utf8')); } catch {}
-  return { configured: ready, installed, model: 'Stable Diffusion 1.5 · local', progress };
+  try { await access(resolve(root, '.local/latest.png')); await access(resolve(root, '.local/latest.json')); hasLatest = true; } catch {}
+  return { configured: ready, installed, model: 'Stable Diffusion 1.5 · local', progress, hasLatest };
+}
+export async function readLatestLocal() {
+  try {
+    const [bytes, metadata] = await Promise.all([readFile(resolve(root, '.local/latest.png')), readFile(resolve(root, '.local/latest.json'), 'utf8')]);
+    const result = { ...JSON.parse(metadata), image: 'data:image/png;base64,' + bytes.toString('base64') };
+    decodePng(result.image);
+    return result;
+  } catch { throw new HttpError(404, 'Kaydedilmiş yerel üretim bulunamadı.'); }
 }
 export async function runLocal(brief, reference) {
   if (!(await localStatus()).configured) throw new HttpError(503, 'Ücretsiz yerel model henüz kurulmadı. Proje klasöründe npm run setup:local komutunu çalıştır.');
@@ -36,8 +45,11 @@ export async function runLocal(brief, reference) {
           await writeFile(resolve(root, '.local/last-generation.log'), diagnostic + '\n' + String(result.error || 'Process exited with code ' + code));
           return done(new HttpError(502, 'Yerel üretim tamamlanamadı. Ayrıntılar: .local/last-generation.log.'));
         }
-        decodePng(result.image);
-        done(null, { ...result, createdAt: new Date().toISOString(), provider:'local' });
+        const png = decodePng(result.image);
+        const createdAt = new Date().toISOString();
+        await writeFile(resolve(root, '.local/latest.png'), png.bytes);
+        await writeFile(resolve(root, '.local/latest.json'), JSON.stringify({ brief, model: result.model, seed: result.seed, createdAt, provider:'local' }));
+        done(null, { ...result, createdAt, provider:'local' });
       } catch { done(new HttpError(502, 'Yerel modelden geçerli bir sonuç alınamadı. .local/last-generation.log dosyasını kontrol et.')); }
     });
     job.stdin.on('error', () => {});
