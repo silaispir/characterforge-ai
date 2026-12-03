@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
 import { Readable } from 'node:stream';
-import { buildPrompt, validateBrief, validateExport, decodePng, slugify } from '../server/domain.mjs';
+import { buildPrompt, validateBrief, validateExport, decodePng, slugify, validateGeneration } from '../server/domain.mjs';
 import { createZip, crc32 } from '../server/zip.mjs';
 import { createServer } from '../server/index.mjs';
 
@@ -26,11 +26,19 @@ test('reference prompt preserves identity and carries the requested edit',()=>{
   const prompt=buildPrompt({...brief,revision:'Pelerinini yeşil yap.'},true);
   assert.match(prompt,/Preserve face/);assert.match(prompt,/Pelerinini yeşil yap/);assert.match(prompt,/transparent background/);assert.match(prompt,/pixel art/);
 });
+test('generation settings preserve seed zero and reject invalid seeds or costly step counts',()=>{
+  assert.deepEqual(validateGeneration({seed:0,steps:16,strength:.25}),{seed:0,steps:16,strength:.25});
+  assert.equal(validateGeneration().seed,null);
+  for(const changes of [{seed:-1},{seed:1.5},{seed:2147483648},{steps:7},{steps:41},{strength:.1},{strength:NaN}])assert.throws(()=>validateGeneration(changes),e=>e.status===400);
+});
 test('PNG and export validation reject oversized dimensions and mismatched size or settings',()=>{
   const image=`data:image/png;base64,${png().toString('base64')}`;
   assert.equal(decodePng(image).width,128);
   const input={...brief,image,size:128,ppu:64,pivot:'bottom'};assert.equal(validateExport(input).slug,'Sila-Orman-Buyucusu');
   for(const changes of [{size:256},{ppu:0},{ppu:64.5},{pivot:'bad'},{image:'data:image/png;base64,YmFk'}])assert.throws(()=>validateExport({...input,...changes}),e=>e.status===400);
+  const grounded=validateExport({...input,pivot:'character',pivotX:.45,pivotY:.08,framing:'tight'});
+  assert.equal(grounded.pivotY,.08);assert.equal(grounded.framing,'tight');
+  assert.throws(()=>validateExport({...input,pivot:'character',pivotX:NaN,pivotY:2}),e=>e.status===400);
   assert.equal(slugify('../../Şövalye / Sıla'),'Sovalye-Sila');
 });
 test('ZIP preserves UTF-8 text and binary PNG, and rejects traversal paths',()=>{
@@ -56,18 +64,21 @@ test('HTTP handler exports correct Unity metadata and rejects cross-origin write
 });
 test('AI generation uses one transparent PNG request and editing sends the reference',async()=>{
   const calls=[];const server=createServer({apiKey:'test-only-not-a-real-key',fetchImpl:async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>({data:[{b64_json:png().toString('base64')}]})};}});
-  const send=input=>dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(input)});
+  const send=input=>dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...input,provider:'openai'})});
   const generated=await send(brief);assert.equal(generated.status,200);const image=(await generated.json()).image;assert.equal(calls.length,1);const sent=JSON.parse(calls[0].options.body);assert.equal(sent.n,1);assert.equal(sent.background,'transparent');assert.equal(sent.output_format,'png');assert.match(calls[0].url,/generations$/);
   const edited=await send({...brief,reference:image,revision:'Şapkasını küçült.'});assert.equal(edited.status,200);assert.match(calls[1].url,/edits$/);assert.equal(calls[1].options.body.get('image').type,'image/png');assert.match(calls[1].options.body.get('prompt'),/Şapkasını küçült/);assert.match(calls[1].options.body.get('prompt'),/Preserve face/);
 });
 test('provider errors do not leak upstream details or secrets and are not retried',async()=>{
   let calls=0;const server=createServer({apiKey:'do-not-leak',fetchImpl:async()=>{calls++;return {ok:false,status:401,text:async()=>'{secret: do-not-leak}'};}});
-  const response=await dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(brief)});assert.equal(response.status,502);assert.equal(calls,1);assert.doesNotMatch(await response.text(),/do-not-leak/);
+  const response=await dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...brief,provider:'openai'})});assert.equal(response.status,502);assert.equal(calls,1);assert.doesNotMatch(await response.text(),/do-not-leak/);
 });
 test('free local provider never falls back to paid API, and passes reference to the local runner',async()=>{
   let paidCalls=0,received;
-  const server=createServer({apiKey:'must-not-be-used',fetchImpl:async()=>{paidCalls++;throw new Error('Paid call is forbidden');},localRunner:async(b,ref)=>{received={b,ref};return {image:'local-output',provider:'local'};}});
+  const server=createServer({apiKey:'must-not-be-used',fetchImpl:async()=>{paidCalls++;throw new Error('Paid call is forbidden');},localRunner:async(b,ref,generation)=>{received={b,ref,generation};return {image:'local-output',provider:'local'};}});
   const reference='data:image/png;base64,'+png().toString('base64');
-  const response=await dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...brief,provider:'local',reference,revision:'Yeşil pelerin'})});
+  const response=await dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...brief,provider:'local',reference,revision:'Yeşil pelerin',generation:{seed:123,steps:16,strength:.25}})});
   assert.equal(response.status,200);assert.equal(paidCalls,0);assert.equal(received.b.name,brief.name);assert.equal(received.ref,reference);assert.equal((await response.json()).provider,'local');
+  assert.deepEqual(received.generation,{seed:123,steps:16,strength:.25});
+  const defaultResponse=await dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(brief)});
+  assert.equal(defaultResponse.status,200);assert.equal(paidCalls,0,'omitting the provider still uses the free local engine');
 });

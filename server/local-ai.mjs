@@ -23,7 +23,7 @@ export async function readLatestLocal() {
     return result;
   } catch { throw new HttpError(404, 'Kaydedilmiş yerel üretim bulunamadı.'); }
 }
-export async function runLocal(brief, reference) {
+export async function runLocal(brief, reference, generation = {}) {
   if (!(await localStatus()).configured) throw new HttpError(503, 'Ücretsiz yerel model henüz kurulmadı. Proje klasöründe npm run setup:local komutunu çalıştır.');
   await writeFile(progressPath, JSON.stringify({stage:'Yerel motor başlatılıyor',updatedAt:Date.now()/1000}));
   return new Promise((resolveResult, reject) => {
@@ -48,11 +48,11 @@ export async function runLocal(brief, reference) {
         const png = decodePng(result.image);
         const createdAt = new Date().toISOString();
         await writeFile(resolve(root, '.local/latest.png'), png.bytes);
-        await writeFile(resolve(root, '.local/latest.json'), JSON.stringify({ brief, model: result.model, seed: result.seed, createdAt, provider:'local' }));
+        await writeFile(resolve(root, '.local/latest.json'), JSON.stringify({ brief, model: result.model, seed: result.seed, generation:result.generation, usedPrompt:result.usedPrompt, promptTruncated:result.promptTruncated, createdAt, provider:'local' }));
         done(null, { ...result, createdAt, provider:'local' });
       } catch { done(new HttpError(502, 'Yerel modelden geçerli bir sonuç alınamadı. .local/last-generation.log dosyasını kontrol et.')); }
     });
     job.stdin.on('error', () => {});
-    job.stdin.end(JSON.stringify({ brief, reference }));
+    job.stdin.end(JSON.stringify({ brief, reference, generation }));
   });
 }

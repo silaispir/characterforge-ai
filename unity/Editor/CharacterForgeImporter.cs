@@ -13,6 +13,8 @@ public sealed class CharacterForgeImporter : AssetPostprocessor
         public int pixelsPerUnit;
         public string pivot;
         public string style;
+        public float pivotX;
+        public float pivotY;
     }
 
     private void OnPreprocessTexture()
@@ -34,11 +36,15 @@ public sealed class CharacterForgeImporter : AssetPostprocessor
         importer.npotScale = TextureImporterNPOTScale.None;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.filterMode = settings.style == "pixel" ? FilterMode.Point : FilterMode.Bilinear;
+        importer.wrapMode = TextureWrapMode.Clamp;
         importer.maxTextureSize = 2048;
         var textureSettings = new TextureImporterSettings();
         importer.ReadTextureSettings(textureSettings);
         textureSettings.spriteAlignment = (int)SpriteAlignment.Custom;
-        textureSettings.spritePivot = settings.pivot == "bottom" ? new Vector2(.5f, 0f) : new Vector2(.5f, .5f);
+        textureSettings.spriteMeshType = SpriteMeshType.FullRect;
+        textureSettings.spritePivot = settings.pivot == "character"
+            ? new Vector2(Mathf.Clamp01(settings.pivotX), Mathf.Clamp01(settings.pivotY))
+            : settings.pivot == "bottom" ? new Vector2(.5f, 0f) : new Vector2(.5f, .5f);
         importer.SetTextureSettings(textureSettings);
     }
 

@@ -1,6 +1,7 @@
 import { SAMPLES, createSprite } from './sprites.js';
+import { alphaBounds, placement } from './framing.js';
 const $=id=>document.getElementById(id);
-const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local'};
+const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
 let db, toastTimer, pendingDelete=null, connectionKnown=false;
 const sourceLabels={demo:'Örnek karakter · AI üretimi değil',ai:'AI ile üretildi · Sonucu kontrol et',import:'İçe aktarılan PNG'};
@@ -8,15 +9,23 @@ const styles={pixel:'PIXEL ART',painted:'BOYAMA',ink:'ÇİZGİ'};
 function toast(message,error=false){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').classList.toggle('error',error);$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,error?9000:5000);}
 function palette(){return [...document.querySelectorAll('.palette input')].map(i=>i.value);}
 function brief(){return {name:$('name').value.trim(),description:$('description').value.trim(),style:state.style,view:$('view').value,palette:palette()};}
-function validBrief(){if(!$('brief-form').reportValidity())return false;if($('description').value.trim().length<12){toast('Karakterini en az 12 karakterle betimle.',true);return false;}return true;}
-function paint(target,size){
+function generationSettings(){return {seed:$('seed').value===''?null:Number($('seed').value),steps:Number($('quality').value),strength:Number($('edit-strength').value)/100};}
+function refreshBounds(){
+  if(state.boundsImage===state.image)return;
+  const raw=document.createElement('canvas');raw.width=state.image.width;raw.height=state.image.height;
+  const c=raw.getContext('2d',{willReadFrequently:true});c.drawImage(state.image,0,0);
+  state.bounds=alphaBounds(c.getImageData(0,0,raw.width,raw.height).data,raw.width,raw.height);state.boundsImage=state.image;
+}
+function layout(size,frame=$('framing').value){refreshBounds();return placement(state.image.width,state.image.height,state.bounds,size,frame,state.flip);}
+function rawImageData(){const raw=document.createElement('canvas');raw.width=state.image.width;raw.height=state.image.height;raw.getContext('2d').drawImage(state.image,0,0);return raw.toDataURL('image/png');}
+function validBrief(){if(!$('name').reportValidity()||!$('description').reportValidity())return false;if($('description').value.trim().length<12){toast('Karakterini en az 12 karakterle betimle.',true);return false;}return true;}
+function paint(target,size,frame=$('framing').value){
   target.width=size;target.height=size;
   const c=target.getContext('2d');c.clearRect(0,0,size,size);
   if(!state.image)return;
   c.imageSmoothingEnabled=state.imageStyle!=='pixel';
-  const scale=Math.min(size/state.image.width,size/state.image.height);
-  const w=Math.round(state.image.width*scale),h=Math.round(state.image.height*scale);
-  c.save();if(state.flip){c.translate(size,0);c.scale(-1,1);}c.drawImage(state.image,Math.round((size-w)/2),Math.round((size-h)/2),w,h);c.restore();
+  const p=layout(size,frame),s=p.source;
+  c.save();if(state.flip){c.translate(size,0);c.scale(-1,1);}c.drawImage(state.image,s.x,s.y,s.width,s.height,p.x,p.y,p.width,p.height);c.restore();
 }
 function render(){
   paint(canvas,1024);
@@ -25,6 +34,8 @@ function render(){
   $('dimension-chip').textContent=`${state.sourceWidth} × ${state.sourceHeight} kaynak`;
   $('preview-style').textContent=styles[state.imageStyle];
   $('filter-value').textContent=state.imageStyle==='pixel'?'Point · Pixel Art':'Bilinear';
+  const info=[];if(state.generation?.seed!=null)info.push(`Tasarım kodu: ${state.generation.seed}`);if(state.generation?.steps)info.push(`${state.generation.steps} adım`);if(state.promptTruncated)info.push('Uzun betimleme modelin metin sınırına göre kısaltıldı.');
+  $('generation-info').textContent=info.join(' · ');$('generation-info').hidden=!info.length;$('reuse-seed').disabled=state.busy||state.generation?.seed==null;
   $('flip-button').setAttribute('aria-pressed',String(state.flip));
   $('zoom-reset').textContent=`${Math.round(state.zoom*100)}%`;
   $('sprite-container').style.setProperty('--zoom',state.zoom);
@@ -39,11 +50,14 @@ async function loadImage(data){const img=new Image();img.src=data;await img.deco
 function useSample(sample){
   if(state.busy)return;
   state.image=createSprite(sample.id,sample.palette);state.source='demo';state.sourceWidth=64;state.sourceHeight=64;state.sampleId=sample.id;state.flip=false;state.zoom=1;state.reference=null;state.id=null;state.createdAt=null;state.model=null;
+  state.generation=null;state.promptTruncated=false;$('seed').value='';$('framing').value='original';
   $('name').value=sample.name;$('description').value=sample.description;$('revision').value='';$('view').value='threequarter';$('reference-input').value='';
   document.querySelectorAll('.palette input').forEach((el,i)=>el.value=sample.palette[i]);state.style='pixel';state.imageStyle='pixel';render();
 }
 async function connection(showResult=false){
   const local=state.provider==='local';
+  $('local-generation').hidden=!local;
+  for(const input of $('local-generation').querySelectorAll('input,select'))input.disabled=!local||state.busy;
   $('local-setup').hidden=!local;$('openai-setup').hidden=local;
   $('provider-note').textContent=local?'Yerel model daha yavaş ve talimata uyumu sınırlıdır. Arka plan yerel U2NetP modeliyle ayrılır; saç ve kıyafet kenarlarını kontrol et. Elektrik ve donanım kaynaklarını kullanır.':'OpenAI API ücretlidir. ChatGPT aboneliği API kullanımını kapsamaz. Betimleme ve referans görsel üretim sırasında OpenAI’a gönderilir.';
   $('generation-note').textContent=local?'Yerel model: API anahtarı ve üretim ücreti yok. Bilgisayarında çalışır.':'Her üretim bir görsel oluşturur. OpenAI API kullanımı ücretlidir.';
@@ -55,15 +69,15 @@ async function connection(showResult=false){
     if(showResult&&state.configured)toast('AI bağlantısı hazır. Artık karakter üretebilirsin.');
   }catch{state.configured=false;connectionKnown=false;$('connection-text').textContent='Sunucuya ulaşılamıyor';$('generate-label').textContent='Bağlantıyı kontrol et';if(showResult)$('connection-result').textContent='Sunucuya ulaşılamıyor. npm start ile başlatıp tekrar dene.';}
 }
-function busy(value){state.busy=value;$('generation-overlay').hidden=!value;document.querySelectorAll('main button,main input,main textarea,main select').forEach(el=>el.disabled=value);$('generate-label').textContent=value?'Karakter hazırlanıyor…':state.configured?'Karakter oluştur':'AI bağlantısını kur';}
+function busy(value){state.busy=value;$('generation-overlay').hidden=!value;document.querySelectorAll('main button,main input,main textarea,main select').forEach(el=>el.disabled=value);$('generate-label').textContent=value?'Karakter hazırlanıyor…':state.configured?'Karakter oluştur':'AI bağlantısını kur';if(!value){$('reuse-seed').disabled=state.generation?.seed==null;for(const input of $('local-generation').querySelectorAll('input,select'))input.disabled=state.provider!=='local';}}
 async function generate(edit=false){
   if(state.busy)return;
   if(!connectionKnown)await connection();
   if(!state.configured){$('connection-dialog').showModal();return;}
-  if(!validBrief())return;
+  if(!validBrief()||!$('brief-form').reportValidity())return;
   if(edit&&!$('revision').value.trim()){toast('Nasıl bir değişiklik istediğini yaz.',true);$('revision').focus();return;}
-  const data={...brief(),provider:state.provider,revision:edit?$('revision').value.trim():''};
-  if(edit){const ref=document.createElement('canvas');paint(ref,1024);data.reference=ref.toDataURL('image/png');}
+  const data={...brief(),provider:state.provider,generation:generationSettings(),revision:edit?$('revision').value.trim():''};
+  if(edit){const ref=document.createElement('canvas');paint(ref,1024,'original');data.reference=ref.toDataURL('image/png');}
   else if(state.reference)data.reference=state.reference;
   const started=Date.now();busy(true);
   $('generation-time').textContent='Bu işlem birkaç dakika sürebilir.';
@@ -78,7 +92,7 @@ async function generate(edit=false){
     const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'Karakter üretilemedi.');
     const image=await loadImage(result.image);state.image=image;state.imageStyle=data.style;state.source='ai';state.sourceWidth=image.width;state.sourceHeight=image.height;state.sampleId=null;state.flip=false;state.zoom=1;state.id=null;state.createdAt=result.createdAt;state.model=result.model;
-    $('revision').value='';render();
+    state.generation=result.generation||null;state.promptTruncated=Boolean(result.promptTruncated);$('revision').value='';render();
     try{await saveCharacter(false);toast('Karakterin hazır ve koleksiyonuna kaydedildi.');}catch{toast('Karakterin hazır. Tarayıcıya kaydedilemedi; PNG olarak indirerek yedekle.',true);}
   }catch(error){toast(error.message||'Üretim tamamlanamadı. İnternet bağlantını kontrol et.',true);}
   finally{clearInterval(timer);busy(false);}
@@ -92,15 +106,15 @@ async function allCharacters(){const rows=await dbOperation('readonly',s=>s.getA
 async function updateCount(){try{$('library-count').textContent=(await allCharacters()).length;}catch{$('library-count').textContent='—';}}
 async function saveCharacter(notify=true){
   if(!validBrief())return;
-  const data=document.createElement('canvas');paint(data,1024);
   const thumb=document.createElement('canvas');paint(thumb,256);
-  // Mirror is baked into saved pixels; loading resets mirror to prevent applying it twice.
-  const record={...brief(),style:state.imageStyle,id:state.id||crypto.randomUUID(),image:data.toDataURL('image/png'),thumbnail:thumb.toDataURL('image/png'),source:state.source,sourceWidth:state.sourceWidth,sourceHeight:state.sourceHeight,createdAt:state.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),model:state.model,ppu:Number($('ppu').value)||64,size:Number($('export-size').value),pivot:$('pivot').value};
+  // Preserve source pixels; framing and mirror remain reversible after loading.
+  const record={...brief(),style:state.imageStyle,id:state.id||crypto.randomUUID(),image:rawImageData(),thumbnail:thumb.toDataURL('image/png'),source:state.source,sourceWidth:state.sourceWidth,sourceHeight:state.sourceHeight,createdAt:state.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),model:state.model,generation:state.generation,promptTruncated:state.promptTruncated,framing:$('framing').value,flip:state.flip,ppu:Number($('ppu').value)||64,size:Number($('export-size').value),pivot:$('pivot').value};
   await dbOperation('readwrite',s=>s.put(record));state.id=record.id;state.createdAt=record.createdAt;await updateCount();if(notify)toast('Karakter bu tarayıcıdaki koleksiyonuna kaydedildi.');
 }
 async function loadCharacter(record){
   if(state.busy){toast('Üretim tamamlandıktan sonra karakter açabilirsin.');return;}
   try{const img=await loadImage(record.image);state.image=img;state.source=record.source;state.sourceWidth=record.sourceWidth;state.sourceHeight=record.sourceHeight;state.style=record.style;state.imageStyle=record.style;state.id=record.id;state.createdAt=record.createdAt;state.model=record.model;state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;
+    state.flip=Boolean(record.flip);state.generation=record.generation||null;state.promptTruncated=Boolean(record.promptTruncated);$('framing').value=record.framing||'original';restoreGenerationControls();
     $('name').value=record.name;$('description').value=record.description;$('view').value=record.view;$('revision').value='';$('ppu').value=record.ppu;$('export-size').value=record.size;$('pivot').value=record.pivot;
     document.querySelectorAll('.palette input').forEach((el,i)=>el.value=record.palette[i]);render();$('library-dialog').close();toast('Karakter atölyeye açıldı.');
   }catch{toast('Karakter kaydı açılamadı.',true);}
@@ -119,18 +133,24 @@ async function importPng(file,asReference=false){
     const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(new Blob([bytes],{type:'image/png'}));});
     const image=await loadImage(data);if(image.width>4096||image.height>4096)throw new Error('PNG boyutları en fazla 4096 × 4096 olabilir.');
     if(asReference){state.reference=data;render();toast('Referans eklendi. Yeni üretimde görsel referans olarak kullanılacak.');return;}
-    state.image=image;state.imageStyle=state.style;state.source='import';state.sourceWidth=image.width;state.sourceHeight=image.height;state.sampleId=null;state.flip=false;state.zoom=1;state.id=null;state.createdAt=null;state.model=null;state.reference=null;
+    state.image=image;state.imageStyle=state.style;state.source='import';state.sourceWidth=image.width;state.sourceHeight=image.height;state.sampleId=null;state.flip=false;state.zoom=1;state.id=null;state.createdAt=null;state.model=null;state.reference=null;state.generation=null;state.promptTruncated=false;
     $('name').value=file.name.replace(/\.png$/i,'').slice(0,80)||'Yeni karakter';$('description').value='İçe aktarılan karakter. Tasarımını ve yapılmasını istediğin değişiklikleri buraya yaz.';$('revision').value='';render();toast('PNG içe aktarıldı. Kaynağın arka planı ve alfa kanalı korundu.');
   }catch(error){toast(error.message||'PNG açılamadı.',true);}
 }
 function exportCanvas(){const size=Number($('export-size').value),out=document.createElement('canvas');paint(out,size);return out;}
+function restoreGenerationControls(){
+  $('seed').value='';
+  const g=state.generation;
+  if(g?.steps){if(![...$('quality').options].some(o=>o.value===String(g.steps)))$('quality').add(new Option(`Kaydedilmiş · ${g.steps} adım`,String(g.steps)));$('quality').value=String(g.steps);}
+  $('edit-strength').value=Math.max(15,Math.min(65,Math.round((g?.strength??0.35)*20)*5));$('strength-value').textContent=`%${$('edit-strength').value}`;
+}
 function download(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 function filename(){return $('name').value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'character';}
 async function exportUnity(){
   if(state.busy||!validBrief())return;
   if(!$('ppu').reportValidity())return;
   $('export-button').disabled=true;
-  try{const response=await fetch('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...brief(),style:state.imageStyle,image:exportCanvas().toDataURL('image/png'),source:state.source,size:Number($('export-size').value),ppu:Number($('ppu').value),pivot:$('pivot').value})});
+  try{const size=Number($('export-size').value),p=layout(size);const response=await fetch('/api/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...brief(),style:state.imageStyle,image:exportCanvas().toDataURL('image/png'),source:state.source,size,ppu:Number($('ppu').value),pivot:$('pivot').value,pivotX:p.pivotX,pivotY:p.pivotY,framing:$('framing').value,generation:state.generation})});
     if(!response.ok){const result=await response.json();throw new Error(result.error||'Paket hazırlanamadı.');}
     download(await response.blob(),`${filename()}-unity.zip`);toast('Unity paketin hazır. ZIP içindeki Assets klasörünü projenin içine kopyala.');
   }catch(error){toast(error.message||'Unity paketi indirilemedi.',true);}finally{$('export-button').disabled=false;}
@@ -143,6 +163,9 @@ $('description').addEventListener('input',()=>{$('prompt-count').textContent=`${
 $('brief-form').addEventListener('submit',e=>{e.preventDefault();generate();});$('revise-button').addEventListener('click',()=>generate(true));
 $('connection-button').addEventListener('click',()=>{$('connection-dialog').showModal();});$('refresh-connection').addEventListener('click',()=>connection(true));
 $('provider').addEventListener('change',()=>{state.provider=$('provider').value;connectionKnown=false;connection(true);});
+$('framing').addEventListener('change',render);
+$('edit-strength').addEventListener('input',()=>{$('strength-value').textContent=`%${$('edit-strength').value}`;});
+$('reuse-seed').addEventListener('click',()=>{if(state.generation?.seed!=null){$('seed').value=state.generation.seed;toast('Son tasarım kodu yeni üretim için seçildi.');}});
 $('guide-nav').addEventListener('click',()=>$('guide-dialog').showModal());$('library-nav').addEventListener('click',async()=>{await renderLibrary();$('library-dialog').showModal();});$('studio-nav').addEventListener('click',()=>document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'}));
 document.querySelectorAll('.close-dialog').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $('save-button').addEventListener('click',()=>saveCharacter().catch(e=>toast(e.message||'Karakter kaydedilemedi.',true)));
@@ -151,6 +174,7 @@ $('latest-button').addEventListener('click',async()=>{
   try{
     const response=await fetch('/api/local/latest');const result=await response.json();if(!response.ok)throw new Error(result.error);
     const image=await loadImage(result.image);state.image=image;state.imageStyle=result.brief.style;state.style=result.brief.style;state.source='ai';state.sourceWidth=image.width;state.sourceHeight=image.height;state.id=null;state.createdAt=result.createdAt;state.model=result.model;state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;
+    state.generation=result.generation||(result.seed!=null?{seed:result.seed,steps:null,strength:0.35}:null);state.promptTruncated=Boolean(result.promptTruncated);$('framing').value='original';restoreGenerationControls();
     $('name').value=result.brief.name;$('description').value=result.brief.description;$('view').value=result.brief.view;$('revision').value='';document.querySelectorAll('.palette input').forEach((el,i)=>el.value=result.brief.palette[i]);render();toast('Son yerel üretim atölyeye açıldı. Kaydet veya Unity paketi olarak indir.');
   }catch(error){toast(error.message||'Son üretim açılamadı.',true);}
 });

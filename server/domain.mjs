@@ -34,12 +34,28 @@ export function decodePng(dataUrl) {
   if (!width || !height || width > 4096 || height > 4096) throw new HttpError(400, 'PNG boyutları en fazla 4096 × 4096 olabilir.');
   return { bytes, width, height };
 }
+export function validateGeneration(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, 'Geçersiz üretim ayarları.');
+  const seed = input.seed == null || input.seed === '' ? null : input.seed;
+  if (seed !== null && (!Number.isInteger(seed) || seed < 0 || seed > 2147483647)) throw new HttpError(400, 'Tasarım kodu 0–2147483647 arasında tam sayı olmalı.');
+  const steps = input.steps == null ? null : input.steps;
+  if (steps !== null && (!Number.isInteger(steps) || steps < 8 || steps > 40)) throw new HttpError(400, 'Üretim adımı 8–40 arasında olmalı.');
+  const strength = input.strength == null ? 0.35 : input.strength;
+  if (!Number.isFinite(strength) || strength < 0.15 || strength > 0.65) throw new HttpError(400, 'Düzenleme miktarı %15–%65 arasında olmalı.');
+  return { seed, steps, strength };
+}
 export function slugify(value) { return String(value).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'character'; }
 export function validateExport(input) {
   const brief = validateBrief(input);
   const png = decodePng(input.image);
   if (![128, 256, 512, 1024].includes(input.size) || png.width !== input.size || png.height !== input.size) throw new HttpError(400, 'Görsel boyutu dışa aktarma ayarıyla uyuşmuyor.');
   if (!Number.isInteger(input.ppu) || input.ppu < 8 || input.ppu > 1024) throw new HttpError(400, 'PPU 8–1024 arasında tam sayı olmalı.');
-  if (!['bottom', 'center'].includes(input.pivot)) throw new HttpError(400, 'Geçersiz pivot.');
-  return { brief, png, slug: slugify(brief.name), size: input.size, ppu: input.ppu, pivot: input.pivot };
+  if (!['bottom', 'center', 'character'].includes(input.pivot)) throw new HttpError(400, 'Geçersiz pivot.');
+  const pivotX = input.pivot === 'character' ? input.pivotX : 0.5;
+  const pivotY = input.pivot === 'character' ? input.pivotY : input.pivot === 'center' ? 0.5 : 0;
+  if (![pivotX,pivotY].every(n=>Number.isFinite(n)&&n>=0&&n<=1)) throw new HttpError(400, 'Geçersiz normalize pivot konumu.');
+  const framing = input.framing ?? 'original';
+  if (!['original','tight'].includes(framing)) throw new HttpError(400, 'Geçersiz çerçeve ayarı.');
+  const generation = input.generation == null ? null : validateGeneration(input.generation);
+  return { brief, png, slug: slugify(brief.name), size: input.size, ppu: input.ppu, pivot: input.pivot, pivotX, pivotY, framing, generation };
 }

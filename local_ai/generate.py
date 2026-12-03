@@ -27,34 +27,40 @@ def progress(stage, step=None, total=None):
     temp.write_text(json.dumps(data), encoding='utf-8')
     temp.replace(PROGRESS)
 
-def translate(text):
+def translate(texts):
     from transformers import MarianMTModel, MarianTokenizer
     progress('Betimleme İngilizceye çevriliyor')
     path = str(MODELS / 'translator')
     tokenizer = MarianTokenizer.from_pretrained(path, local_files_only=True)
     translator = MarianMTModel.from_pretrained(path, local_files_only=True)
-    sentences = [s.strip() for s in text.replace('!', '.').split('.') if s.strip()]
-    parts = []
-    for sentence in sentences[:8]:
-        tokens = tokenizer(sentence, return_tensors='pt', truncation=True, max_length=256)
-        result = translator.generate(**tokens, max_new_tokens=128)
-        parts.append(tokenizer.decode(result[0], skip_special_tokens=True))
+    translations = []
+    import torch
+    for text in texts:
+        sentences = [s.strip() for s in text.replace('!', '.').split('.') if s.strip()]
+        parts = []
+        for sentence in sentences[:8]:
+            tokens = tokenizer(sentence, return_tensors='pt', truncation=True, max_length=256)
+            with torch.inference_mode():
+                result = translator.generate(**tokens, max_new_tokens=128)
+            parts.append(tokenizer.decode(result[0], skip_special_tokens=True))
+        translations.append('. '.join(parts))
     del translator, tokenizer
     gc.collect()
-    return '. '.join(parts)
+    return translations
 
 def main():
     import torch
     from PIL import Image
     from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline, EulerDiscreteScheduler
     from segment import cutout, pixelize
+    from prompting import make_prompt, neutralize_translation
     payload = json.load(sys.stdin)
     brief = payload['brief']
     reference = payload.get('reference')
-    text = brief['name'] + '. ' + brief['description']
-    if brief.get('revision'):
-        text = brief['revision'] + '. ' + text
-    translated = translate(text)
+    generation = payload.get('generation') or {}
+    translated, translated_revision = translate([brief['description'], brief.get('revision','')])
+    translated = neutralize_translation(translated, brief['description'])
+    translated_revision = neutralize_translation(translated_revision, brief.get('revision',''))
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     gpu_name = torch.cuda.get_device_name(0) if device == 'cuda' else 'CPU'
     # Some GTX 16xx cards produce invalid half-precision outputs. Full precision
@@ -74,19 +80,14 @@ def main():
             pipe.enable_model_cpu_offload()
     else:
         pipe.to('cpu')
-    styles = {'pixel': 'cute chibi fantasy illustration, detailed face', 'painted': 'stylized fantasy game illustration', 'ink': 'clean lineart, flat cel shading'}
-    views = {'front': 'front view', 'side': 'side view facing right', 'threequarter': 'three quarter view'}
-    # CLIP has a short context window; put layout and style before the brief.
-    names = {'purple':(145,90,210), 'teal':(50,185,170), 'gold':(225,180,80), 'green':(70,145,75), 'blue':(60,105,195), 'red':(185,60,65), 'pink':(220,135,175), 'black':(30,30,40), 'white':(235,235,240), 'brown':(125,85,50)}
-    color_names = []
-    for color in brief['palette'][:2]:
-        rgb = tuple(int(color[i:i+2], 16) for i in (1,3,5))
-        color_names.append(min(names, key=lambda name: sum((a-b)**2 for a,b in zip(rgb,names[name]))))
-    prompt = f"full body game character, visible face, isolated on white, {styles[brief['style']]}, {views[brief['view']]}, {' and '.join(color_names)} colors, " + ' '.join(translated.split()[:32])
-    negative = 'voxel, minecraft, mosaic, grid, graph paper, checkered background, cropped, out of frame, multiple characters, text, watermark, scenery, landscape, frame, bad anatomy, extra limbs, extra fingers, blurry'
-    steps = max(8, min(40, int(os.environ.get('LOCAL_AI_STEPS', '24'))))
-    total_steps = max(1, int(steps * 0.48)) if reference else steps
-    seed = secrets.randbelow(2**31)
+    prompt_info = make_prompt(translated, translated_revision, brief['style'], brief['view'], brief['palette'], pipe.tokenizer)
+    prompt, negative = prompt_info['prompt'], prompt_info['negative']
+    steps = max(8, min(40, int(generation.get('steps') or os.environ.get('LOCAL_AI_STEPS', '24'))))
+    strength = max(0.15, min(0.65, float(generation.get('strength',0.35))))
+    total_steps = max(1, int(steps * strength)) if reference else steps
+    seed = generation.get('seed')
+    if seed is None:
+        seed = secrets.randbelow(2**31)
     def callback(pipeline, step, timestep, kwargs):
         progress('Karakter çiziliyor', step + 1, total_steps)
         return kwargs
@@ -99,7 +100,7 @@ def main():
         # Composite transparency onto white for image-to-image conditioning.
         rgb = Image.new('RGB', source.size, 'white')
         rgb.paste(source, mask=source.getchannel('A'))
-        args.update(image=rgb.resize((512, 512), Image.Resampling.LANCZOS), strength=0.48)
+        args.update(image=rgb.resize((512, 512), Image.Resampling.LANCZOS), strength=strength)
     else:
         args.update(width=512, height=512)
     progress('Karakter çiziliyor', 0, total_steps)
@@ -119,7 +120,9 @@ def main():
     progress('Tamamlandı', total_steps, total_steps)
     print(json.dumps({'image': 'data:image/png;base64,' + base64.b64encode(buffer.getvalue()).decode(),
                       'model': 'Stable Diffusion 1.5 · local', 'seed': seed,
-                      'device': gpu_name, 'translatedPrompt': translated}, ensure_ascii=True))
+                      'device': gpu_name, 'translatedPrompt': translated, 'usedPrompt':prompt,
+                      'promptTruncated':prompt_info['truncated'], 'promptTokens':prompt_info['tokens'],
+                      'generation':{'seed':seed,'steps':steps,'strength':strength}}, ensure_ascii=True))
 
 if __name__ == '__main__':
     try:
