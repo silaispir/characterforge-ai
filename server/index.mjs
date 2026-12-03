@@ -83,6 +83,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Desteklenmeyen istek.');
       let path;
       try { path = decodeURIComponent(url.pathname); } catch { throw new HttpError(400, 'Geçersiz yol.'); }
+      if (path.includes('\\') || path.includes('\0')) throw new HttpError(403, 'Geçersiz yol.');
       const file = resolve(root, path === '/' ? 'index.html' : `.${path}`);
       if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) throw new HttpError(403, 'Geçersiz yol.');
       let bytes;
