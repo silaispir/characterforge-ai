@@ -1,4 +1,4 @@
-# Animasyon — v0.7
+# Animasyon — v0.8
 
 ## Yürüyüş ve şekil koruma
 
@@ -43,10 +43,16 @@ Animasyon pivotu `(0.5, 0.16)`; PPU sağdaki Unity ayarından alınır. Statik P
 
 ## Kalite ve doğrulama
 
-Luna, Sera, Aras ve Veyra sohbet içinde hazırlanmış hazır AI konseptleridir; yerel model çıktısı olarak sunulmazlar. Yerel modelin aynı kaliteyi sağlayacağı doğrulanmadı. Bu sürümde yeni poz üretimi veya çok yönlü sprite seti yoktur. Birleşik saç, pelerin ve ekipman tek görsel ağıyla birlikte esneyebilir. Yanlış eklem ayarı ve yüksek hareket miktarında katlanma olabilir. WebGL olmadan ağ modu dışa aktarılmaz; hazırlanmış kareler kullanılabilir.
+Luna, Sera, Aras ve Veyra sohbet içinde hazırlanmış hazır AI konseptleridir; yerel model çıktısı olarak sunulmazlar. Yerel modelin aynı kaliteyi sağlayacağı doğrulanmadı. Yerel model yön adayları çizebilir; ancak kontrollü yeni hareket pozları ve doğrulanmış çok yönlü sprite seti henüz yoktur. Birleşik saç, pelerin ve ekipman tek görsel ağıyla birlikte esneyebilir. Yanlış eklem ayarı ve yüksek hareket miktarında katlanma olabilir. WebGL olmadan ağ modu dışa aktarılmaz; hazırlanmış kareler kullanılabilir.
 
-32 Node testi ve altı Python testi; pelvisin kol/bacak etkisinden ayrılması, bacak genişliği, varsayılan güçte ağ üçgenleri, temas/taşıma fazları, atlas sarılması, dört klipli HD export, güç zamanlaması ve menzil hesabını kapsar. Testler görsel kaliteyi puanlamaz. Tarayıcıdan alınan gerçek Sera paketi ve kareleri ayrıca kontrol edilir. Hareketli örnekler: [yürüyüş](public/previews/sera-walk.webp), [güç](public/previews/sera-cast.webp).
+35 Node testi ve dokuz Python testi; pelvisin kol/bacak etkisinden ayrılması, bacak genişliği, varsayılan güçte ağ üçgenleri, temas/taşıma fazları, atlas sarılması, dört klipli HD export, güç zamanlaması ve menzil hesabını kapsar. Testler görsel kaliteyi puanlamaz. Tarayıcıdan alınan gerçek Sera paketi ve kareleri ayrıca kontrol edilir. Hareketli örnekler: [yürüyüş](public/previews/sera-walk.webp), [güç](public/previews/sera-cast.webp).
 
 Unity Editor bu bilgisayarda bulunmadığı için C# derlemesi ve prefab davranışı Unity içinde henüz doğrulanmadı. Satışa sunulacak karakter setinde katmanlı iskelet veya sanatçı tarafından hazırlanmış kareler, gerekli yönler ve hedef oyunda animasyon incelemesi gerekir. Mevcut tek görsel modu sınırlı bir ön görünüm prototipidir.
 
 Hikâye ve karakterler: [STORY.md](STORY.md).
+
+## Üretime bağlı katmanlı mod — v0.8
+
+Karakter seti üretiminden gelen kaynakta on görünür parça hazırlanır ve her parça ayrı dönüşümle çizilir. Gövde kol ağırlıklarıyla esnetilmez. Rig eklemleri görünür alfa sınırına göre tahmin edilir; JSON/Unity hiyerarşisi üzerinde düzeltilebilir. Bu bir otomatik profesyonel anatomik rig değildir. Görselde olmayan dirsek/omuz yüzeyleri tamamlanmadığından eklem açıldığında boşluk oluşabilir. Yön adayları ayrıca farklı kıyafet veya yanlış yön üretebilir. Kritik çerçeve/uzuv uyarısı olan adayda animasyon engellenir.
+
+Katmanlı Unity seti düzenlenebilir kemikleri ve Transform kliplerini, önceki animasyon paketi ise tarayıcıda işlenmiş PNG karelerini taşır. İki modun hareketleri birebir aynı değildir. İlkinde web VFX bulunmaz. Gerçek yerel model çıktıları ve kabul sonucu için [GENERATION-ACCEPTANCE.md](GENERATION-ACCEPTANCE.md) dosyasına bak.

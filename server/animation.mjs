@@ -4,7 +4,7 @@ export function validateAnimation(input){
   const brief=validateBrief(input),size=input.frameSize,count=input.frameCount,fps=input.fps;
   if(![128,256,512].includes(size)||![4,6,8,12,16].includes(count)||!Number.isInteger(fps)||fps<4||fps>24)throw new HttpError(400,'Geçersiz animasyon boyutu, kare sayısı veya FPS.');
   const method=input.method??'continuous-mesh';
-  if(!['continuous-mesh','sprite-sheet'].includes(method))throw new HttpError(400,'Geçersiz animasyon yöntemi.');
+  if(!['continuous-mesh','sprite-sheet','layered-cutout'].includes(method))throw new HttpError(400,'Geçersiz animasyon yöntemi.');
   const pivotY=method==='sprite-sheet'?(input.pivotY??0):.16;
   if(![0,.5,.16].includes(pivotY))throw new HttpError(400,'Geçersiz kare pivotu.');
   if(!Number.isInteger(input.ppu)||input.ppu<8||input.ppu>1024)throw new HttpError(400,'PPU 8–1024 arasında olmalı.');

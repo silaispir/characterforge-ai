@@ -58,6 +58,7 @@ def main():
     brief = payload['brief']
     reference = payload.get('reference')
     generation = payload.get('generation') or {}
+    production = payload.get('production') is True
     translated, translated_revision = translate([brief['description'], brief.get('revision','')])
     translated = neutralize_translation(translated, brief['description'])
     translated_revision = neutralize_translation(translated_revision, brief.get('revision',''))
@@ -85,7 +86,7 @@ def main():
             pipe.enable_model_cpu_offload()
     else:
         pipe.to('cpu')
-    prompt_info = make_prompt(translated, translated_revision, brief['style'], brief['view'], brief['palette'], pipe.tokenizer)
+    prompt_info = make_prompt(translated, translated_revision, brief['style'], 'front' if production else brief['view'], brief['palette'], pipe.tokenizer)
     prompt, negative = prompt_info['prompt'], prompt_info['negative']
     steps = max(8, min(40, int(generation.get('steps') or os.environ.get('LOCAL_AI_STEPS', '24'))))
     strength = max(0.15, min(0.65, float(generation.get('strength',0.35))))
@@ -93,8 +94,9 @@ def main():
     seed = generation.get('seed')
     if seed is None:
         seed = secrets.randbelow(2**31)
+    drawing_stage='Ön görünüm çiziliyor' if production else 'Karakter çiziliyor'
     def callback(pipeline, step, timestep, kwargs):
-        progress('Karakter çiziliyor', step + 1, total_steps)
+        progress(drawing_stage, step + 1, total_steps)
         return kwargs
     args = dict(prompt=prompt, negative_prompt=negative, num_inference_steps=steps,
                 guidance_scale=7.0, generator=torch.Generator(device='cpu').manual_seed(seed),
@@ -120,6 +122,34 @@ def main():
     image = cutout(image)
     if brief['style'] == 'pixel':
         image = pixelize(image)
+    asset_kit = None
+    if production:
+        from rigging import prepare_rig, png_data
+        import re
+        progress('Ön görünüm katmanları ve iskelet hazırlanıyor')
+        views=[{'id':'front','image':png_data(image),'cutout':prepare_rig(image,'front')}]
+        # Use the generated front as image conditioning, never bundled concept art.
+        # Cross-view identity/anatomy remain unverified candidates with SD 1.5.
+        view_pipe = pipe if reference else StableDiffusionImg2ImgPipeline(**pipe.components)
+        neutral = re.sub(r'\b(front view|from the front|from behind|rear view|side view|facing right|facing left)\b', '', translated, flags=re.I)
+        base_rgb=Image.new('RGB',image.size,'white');base_rgb.paste(image,mask=image.getchannel('A'))
+        total_steps=max(1,int(steps*.65))
+        for i,view in enumerate(['side','back'],1):
+            drawing_stage=('Yan' if view=='side' else 'Arka')+' görünüm adayı çiziliyor'
+            progress(drawing_stage,0,total_steps)
+            view_info=make_prompt(neutral,'',brief['style'],view,brief['palette'],view_pipe.tokenizer)
+            with torch.inference_mode():
+                candidate=view_pipe(prompt=view_info['prompt'],negative_prompt=view_info['negative'],image=base_rgb,
+                    strength=.65,num_inference_steps=steps,guidance_scale=7.0,
+                    generator=torch.Generator(device='cpu').manual_seed((seed+i*101)%2**31),callback_on_step_end=callback)
+            if candidate.nsfw_content_detected and any(candidate.nsfw_content_detected):
+                raise RuntimeError('Yön adayı güvenlik filtresinden geçmedi. Betimlemeyi değiştir.')
+            view_image=cutout(candidate.images[0])
+            if brief['style']=='pixel':view_image=pixelize(view_image)
+            views.append({'id':view,'image':png_data(view_image),'cutout':prepare_rig(view_image,view)})
+        asset_kit={'schemaVersion':1,'views':views,'primaryView':'front',
+                   'review':{'status':'needs-art-review','identityVerified':False,'unityVerified':False},
+                   'model':model_label,'seed':seed}
     buffer = io.BytesIO()
     image.save(buffer, format='PNG')
     progress('Tamamlandı', total_steps, total_steps)
@@ -127,12 +157,12 @@ def main():
                       'model': model_label + ' · local', 'seed': seed,
                       'device': gpu_name, 'translatedPrompt': translated, 'usedPrompt':prompt,
                       'promptTruncated':prompt_info['truncated'], 'promptTokens':prompt_info['tokens'],
-                      'generation':{'seed':seed,'steps':steps,'strength':strength}}, ensure_ascii=True))
+                      'generation':{'seed':seed,'steps':steps,'strength':strength},'assetKit':asset_kit}, ensure_ascii=True))
 
 if __name__ == '__main__':
     try:
         main()
     except Exception as error:
         progress('Üretim tamamlanamadı')
-        print(json.dumps({'error': str(error)}, ensure_ascii=True))
+        print(json.dumps({'error': str(error),'errorCode':'content-filter' if 'güvenlik filtre' in str(error).lower() else 'inference-failed'}, ensure_ascii=True))
         sys.exit(1)

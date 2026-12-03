@@ -2,6 +2,8 @@
 
 Unity için AI destekli, yerel çalışan 2D karakter atölyesi. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
+**v0.8:** Betimlemeden üç yön adayı, görünür parça katmanları, tahmini iskelet ve katmanlı Unity seti üretim akışı. **Gerçek SD 1.5 testleri profesyonel çizim/yön tutarlılığı kabulünü geçmedi.** [Gerçek üretim test sonuçları](GENERATION-ACCEPTANCE.md).
+
 **v0.7:** Pelvis deformasyonu koruması, genişliği sabit bacak projeksiyonu, dört güç profili ve hedef üzerinde güç testi. Idle / Walk / Jump / Cast, klip başına 16 kare ve 512 piksel çıktı desteklenir. [Animasyon ayrıntıları](ANIMATION.md).
 
 **v0.6:** Ay Kırığı örnek evreni, dört hazır karakter, WASD ile hareket ve anı toplama testi, serbest adım döngüsü. [Hikâye ve karakterler](STORY.md).
@@ -92,7 +94,7 @@ npm test
 
 Testler: betimleme doğrulama, PNG boyutu, ZIP CRC/binary bütünlüğü, Unity metadata, HTTP istek işleyicisi, çapraz kaynak istek engeli ve API anahtarı eksikliği. Üretim/düzenleme bağlantısı sahte servis yanıtlarıyla test edilir; gerçek API üretimi test sırasında çağrılmaz. HTTP testleri ağ soketi açmadan gerçek istek işleyicisini çalıştırır.
 
-Otuz iki Node testi ve altı Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
+Otuz beş Node testi ve dokuz Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
 
 ## Mimari
 
@@ -114,3 +116,11 @@ tests/         Node built-in test runner
 - Ayrı bir üretim hattı olarak 3D model, rig ve animasyon.
 
 API referansları: [OpenAI Images](https://developers.openai.com/api/reference/resources/images), [Unity TextureImporterSettings](https://docs.unity3d.com/ScriptReference/TextureImporterSettings.html).
+
+## Gerçek karakter seti üretimi ve kabul testi
+
+Ücretsiz yerel motorda **Karakter seti üret** açıkken tek düğme önce ön görünümü, sonra bu çizim koşuluyla yan/arka adayları üretir. Üretim başına üç çıkarım yapılır. Sonuçtaki ayrı katmanlar tahmini insan oranlarıyla hazırlanır; öğrenilmiş anatomik segmentasyon veya gizli yüzey üretimi değildir. Atölye görünüm seçimi, katmanlı önizleme ve ayrı Unity iskelet paketi sunar. Kesilmiş veya uzuvları ayrılamayan adaylarda animasyon oynatma/dışa aktarma engellenir; kaynak adaylar inceleme için indirilebilir.
+
+Katmanlı set ZIP içindeki Assets klasörünü Unity projesine kopyala; **Build layered rigs** ile her yön için düzenlenebilir hiyerarşi/prefab ve dört temel klip oluştur. **Validate layered rigs** yapısal kontrol menüsüdür; bu bilgisayarda Unity Editor bulunmadığından henüz çalıştırılmadı. Web güç efektleri bu prefabın parçası değildir; efektli PNG klipleri ayrı animasyon paketindedir.
+
+Sunucu çalışırken gerçek model testini yeniden yürütmek için `python scripts/acceptance-local.py --case all --steps 16` çalıştır. Bu uzun süren bir GPU testidir; unit testlerde otomatik başlatılmaz. Her istek, seed, süre, PNG ve rapor yerel kabul testi klasörüne yazılır. Rapor dosyasının oluşması görsel kabul anlamına gelmez. [Gözlenen başarısızlıklar ve test kapsamı](GENERATION-ACCEPTANCE.md).

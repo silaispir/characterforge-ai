@@ -5,7 +5,7 @@ import { WORLD, CAST } from './world.js';
 import { createTestScene } from './test-scene.js';
 import { POWER_COLORS } from './powers.js';
 const $=id=>document.getElementById(id);
-const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false};
+const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false,assetKit:null,cutout:null,kitDirection:'front'};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
 let db, toastTimer, pendingDelete=null, connectionKnown=false, animator, demo;
 const sourceLabels={demo:'Kodla çizilmiş demo',concept:'Hazır konsept · AI çizimi',ai:'AI ile üretildi · Sonucu kontrol et',import:'İçe aktarılan PNG'};
@@ -48,10 +48,11 @@ function render(){
   $('prompt-count').textContent=`${$('description').value.length} / 2400`;
   $('reference-name').textContent=state.reference?'Referans PNG eklendi':'Çizimini veya PNG karakterini ekle';
   $('reference-icon').textContent=state.reference?'✓':'⊕';$('clear-reference').hidden=!state.reference;
+  $('kit-panel').hidden=state.source!=='ai'||!state.assetKit;
   animator?.refresh();
   document.querySelectorAll('[data-concept]').forEach(b=>{const selected=state.source==='concept'&&b.dataset.concept===state.conceptId;b.setAttribute('aria-pressed',String(selected));});
   const actor=state.source==='concept'?CAST.find(item=>item.id===state.conceptId):null;$('world-character-info').textContent=actor?actor.motivation+' '+actor.ability:'Atölyede açık olan karakterle hareketi deneyebilirsin.';
-  demo?.refresh();
+  if(!$('animation-play').disabled)demo?.refresh();
 }
 function setStyle(style){state.style=style;render();}
 async function loadImage(data){const img=new Image();img.src=data;await img.decode();return img;}
@@ -94,7 +95,7 @@ async function generate(edit=false){
   if(!state.configured){$('connection-dialog').showModal();return;}
   if(!validBrief()||!$('brief-form').reportValidity())return;
   if(edit&&!$('revision').value.trim()){toast('Nasıl bir değişiklik istediğini yaz.',true);$('revision').focus();return;}
-  const data={...brief(),provider:state.provider,generation:generationSettings(),revision:edit?$('revision').value.trim():''};
+  const data={...brief(),provider:state.provider,production:state.provider==='local'&&$('production-mode').checked,generation:generationSettings(),revision:edit?$('revision').value.trim():''};
   if(edit){const ref=document.createElement('canvas');paint(ref,1024,'original');data.reference=ref.toDataURL('image/png');}
   else if(state.reference)data.reference=state.reference;
   const started=Date.now();busy(true);
@@ -110,11 +111,35 @@ async function generate(edit=false){
     const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'Karakter üretilemedi.');
     const image=await loadImage(result.image);state.image=image;state.imageStyle=data.style;state.source='ai';state.sourceWidth=image.width;state.sourceHeight=image.height;state.sampleId=null;state.flip=false;state.zoom=1;state.id=null;state.createdAt=result.createdAt;state.model=result.model;
-    state.generation=result.generation||null;state.promptTruncated=Boolean(result.promptTruncated);$('revision').value='';animator.restore();render();
+    state.generation=result.generation||null;state.promptTruncated=Boolean(result.promptTruncated);$('revision').value='';await attachAssetKit(result.assetKit);animator.restore(generatedAnimation());render();
     try{await saveCharacter(false);toast('Karakterin hazır ve koleksiyonuna kaydedildi.');}catch{toast('Karakterin hazır. Tarayıcıya kaydedilemedi; PNG olarak indirerek yedekle.',true);}
   }catch(error){toast(error.message||'Üretim tamamlanamadı. İnternet bağlantını kontrol et.',true);}
   finally{clearInterval(timer);busy(false);animator.refresh();}
 }
+
+function generatedAnimation(characterName=$('name').value){
+  const name=characterName.toLowerCase(),type=name.includes('sera')?'sera':name.includes('aras')?'aras':name.includes('veyra')?'veyra':'luna';
+  return {clip:'walk',count:16,fps:16,size:512,amount:.55,stride:.9,rig:state.cutout?.rig||{head:.22,hip:.51,arms:.24},power:{type,color:POWER_COLORS[type],enabled:true}};
+}
+async function attachAssetKit(kit,direction='front'){
+  state.assetKit=kit||null;state.cutout=null;state.kitDirection=direction||'front';
+  if(!kit){$('kit-panel').hidden=true;return;}
+  const selected=kit.views.find(v=>v.id===state.kitDirection)||kit.views[0];state.kitDirection=selected.id;
+  const layers=await Promise.all(selected.cutout.layers.map(async l=>({...l,image:await loadImage(l.image)})));
+  state.cutout={...selected.cutout,layers};state.image=await loadImage(selected.image);state.sourceWidth=state.image.width;state.sourceHeight=state.image.height;
+  $('kit-direction').value=selected.id;
+  const labels={'frame-edge-contact':'Karakter çerçeveye değiyor; kesilme veya arka plan kontrolü gerekli.','small-foreground':'Karakter çok küçük.','missing-visible-parts':'Bazı uzuv katmanları ayrılamadı.','wide-silhouette-check-anatomy':'Geniş siluet; anatomi kontrolü gerekli.'};
+  const warnings=selected.cutout.review.warnings.map(w=>labels[w]||w);
+  $('kit-status').textContent=`${kit.views.length} görünüm adayı · ${layers.length} görünür katman · Görsel inceleme bekliyor. ${warnings.join(' ')}`;
+}
+$('kit-direction').addEventListener('change',async()=>{if(state.busy)return;const previous=animator.settings();animator.pause();await attachAssetKit(state.assetKit,$('kit-direction').value);animator.restore({...previous,rig:state.cutout.rig});render();});
+$('kit-export').addEventListener('click',async()=>{
+  if(state.busy||!state.assetKit||!validBrief()||!$('ppu').reportValidity())return;
+  $('kit-export').disabled=true;
+  try{const response=await fetch('/api/export-character-set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...brief(),assetKit:state.assetKit,ppu:Number($('ppu').value)})});if(!response.ok)throw new Error((await response.json()).error);download(await response.blob(),filename()+'-character-set-unity.zip');toast('Katmanlar, üç yön adayı ve Unity iskelet oluşturucu indirildi. Görsel inceleme gerekli.');}
+  catch(e){toast(e.message||'Karakter seti indirilemedi.',true);}finally{$('kit-export').disabled=false;}
+});
+
 function openDb(){return new Promise((resolve,reject)=>{const request=indexedDB.open('characterforge',1);request.onupgradeneeded=()=>request.result.createObjectStore('characters',{keyPath:'id'});request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
 async function dbOperation(mode,operation){
   if(!db)throw new Error('Karakter koleksiyonu kullanılamıyor. PNG indirerek yedekle.');
@@ -127,12 +152,14 @@ async function saveCharacter(notify=true){
   const thumb=document.createElement('canvas');paint(thumb,256);
   // Preserve source pixels; framing and mirror remain reversible after loading.
   const record={...brief(),style:state.imageStyle,id:state.id||crypto.randomUUID(),image:rawImageData(),thumbnail:thumb.toDataURL('image/png'),source:state.source,sourceWidth:state.sourceWidth,sourceHeight:state.sourceHeight,createdAt:state.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),model:state.model,generation:state.generation,promptTruncated:state.promptTruncated,framing:$('framing').value,flip:state.flip,ppu:Number($('ppu').value)||64,size:Number($('export-size').value),pivot:$('pivot').value,animation:animator.settings()};
+  record.assetKit=state.source==='ai'?state.assetKit:null;record.kitDirection=state.kitDirection;
   record.conceptId=state.source==='concept'?state.conceptId||null:null;
   await dbOperation('readwrite',s=>s.put(record));state.id=record.id;state.createdAt=record.createdAt;await updateCount();if(notify)toast('Karakter bu tarayıcıdaki koleksiyonuna kaydedildi.');
 }
 async function loadCharacter(record){
   if(state.busy){toast('Üretim tamamlandıktan sonra karakter açabilirsin.');return;}
   try{const img=await loadImage(record.image);state.image=img;state.source=record.source;state.sourceWidth=record.sourceWidth;state.sourceHeight=record.sourceHeight;state.style=record.style;state.imageStyle=record.style;state.id=record.id;state.createdAt=record.createdAt;state.model=record.model;state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;
+    await attachAssetKit(record.assetKit,record.kitDirection);
     state.flip=Boolean(record.flip);state.generation=record.generation||null;state.promptTruncated=Boolean(record.promptTruncated);state.conceptId=record.conceptId||null;$('framing').value=record.framing||'original';restoreGenerationControls();animator.restore({...record.animation,power:record.animation?.power||(POWER_COLORS[record.conceptId]?{type:record.conceptId,color:POWER_COLORS[record.conceptId],enabled:true}:undefined)});
     $('name').value=record.name;$('description').value=record.description;$('view').value=record.view;$('revision').value='';$('ppu').value=record.ppu;$('export-size').value=record.size;$('pivot').value=record.pivot;
     document.querySelectorAll('.palette input').forEach((el,i)=>el.value=record.palette[i]);render();$('library-dialog').close();toast('Karakter atölyeye açıldı.');
@@ -193,7 +220,7 @@ $('latest-button').addEventListener('click',async()=>{
   try{
     const response=await fetch('/api/local/latest');const result=await response.json();if(!response.ok)throw new Error(result.error);
     const image=await loadImage(result.image);state.image=image;state.imageStyle=result.brief.style;state.style=result.brief.style;state.source='ai';state.sourceWidth=image.width;state.sourceHeight=image.height;state.id=null;state.createdAt=result.createdAt;state.model=result.model;state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;
-    state.generation=result.generation||(result.seed!=null?{seed:result.seed,steps:null,strength:0.35}:null);state.promptTruncated=Boolean(result.promptTruncated);$('framing').value='original';restoreGenerationControls();animator.restore();
+    state.generation=result.generation||(result.seed!=null?{seed:result.seed,steps:null,strength:0.35}:null);state.promptTruncated=Boolean(result.promptTruncated);$('framing').value='original';restoreGenerationControls();await attachAssetKit(result.assetKit);animator.restore(generatedAnimation(result.brief.name));
     $('name').value=result.brief.name;$('description').value=result.brief.description;$('view').value=result.brief.view;$('revision').value='';document.querySelectorAll('.palette input').forEach((el,i)=>el.value=result.brief.palette[i]);render();toast('Son yerel üretim atölyeye açıldı. Kaydet veya Unity paketi olarak indir.');
   }catch(error){toast(error.message||'Son üretim açılamadı.',true);}
 });
@@ -207,13 +234,13 @@ $('export-button').addEventListener('click',exportUnity);$('png-button').addEven
 $('cancel-delete').addEventListener('click',()=>$('confirm-dialog').close());$('confirm-delete').addEventListener('click',async()=>{if(!pendingDelete)return;try{await dbOperation('readwrite',s=>s.delete(pendingDelete));if(state.id===pendingDelete)state.id=null;pendingDelete=null;$('confirm-dialog').close();await updateCount();await renderLibrary();toast('Karakter kaydı silindi.');}catch{toast('Kayıt silinemedi.',true);}});
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!document.querySelector('dialog[open]')){e.preventDefault();generate();}});
 window.addEventListener('beforeunload',e=>{if(state.busy){e.preventDefault();e.returnValue='';}});
-animator=createAnimationEditor({source:()=>{if(state.image)refreshBounds();return {image:state.image,bounds:state.bounds||{x:0,y:0,width:state.sourceWidth,height:state.sourceHeight},flip:state.flip,pixel:state.imageStyle==='pixel',style:state.imageStyle,source:state.source};},toast,download,filename,brief,validBrief,isBusy:()=>state.busy});
+animator=createAnimationEditor({source:()=>{if(state.image)refreshBounds();return {image:state.image,bounds:state.bounds||{x:0,y:0,width:state.sourceWidth,height:state.sourceHeight},flip:state.flip,pixel:state.imageStyle==='pixel',style:state.imageStyle,source:state.source,cutout:state.source==='ai'?state.cutout:null};},toast,download,filename,brief,validBrief,isBusy:()=>state.busy});
 const gallery=document.createElement('div');gallery.className='concept-gallery';
 for(const actor of CAST){
   for(const host of [gallery,$('world-cast')]){const button=document.createElement('button');button.className='concept-card';button.dataset.concept=actor.id;button.setAttribute('aria-label',actor.name+' karakterini aç');const img=document.createElement('img');img.src=actor.image;img.alt=actor.name;const name=document.createElement('strong');name.textContent=actor.name;const role=document.createElement('small');role.textContent=actor.title;button.append(img,name,role);button.addEventListener('click',()=>useConcept(actor.id).catch(()=>toast('Konsept açılamadı.',true)));host.append(button);}
 }
 $('sample-grid').before(gallery);$('world-hook').textContent=WORLD.hook;$('world-loop').textContent=WORLD.loop;$('world-quest').textContent=WORLD.quest;$('world-twist').textContent=WORLD.twist;
 demo=createTestScene({canvas:$('demo-canvas'),settings:()=>animator.settings(),drawActor:(target,clip,index)=>animator.drawFrame(target,clip,index),onStart:()=>animator.pause(),toast});
-$('world-nav').addEventListener('click',()=>{$('world-dialog').showModal();demo.open();});$('world-dialog').addEventListener('close',()=>demo.pause());
+$('world-nav').addEventListener('click',()=>{if(state.busy)return;if($('animation-play').disabled){toast('Bu aday animasyona uygun değil. Yeni bir aday üret veya düzeltilmiş kareleri içe aktar.',true);return;}$('world-dialog').showModal();demo.open();});$('world-dialog').addEventListener('close',()=>demo.pause());
 await useConcept();connection();
 try{db=await openDb();await updateCount();}catch{toast('Bu tarayıcıda yerel kayıt kapalı. Karakterlerini PNG olarak indirebilirsin.',true);}

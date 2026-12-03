@@ -1,6 +1,7 @@
 import {DEFAULT_RIG,CLIPS,framePlan,atlasLayout,renderFrame} from './animation.js';
 import {sheetRect,drawSheetFrame} from './sheet.js';
 import {POWER_COLORS,renderPower} from './powers.js';
+import {renderCutoutFrame} from './cutout.js';
 const $=id=>document.getElementById(id);
 export function createAnimationEditor({source,toast,download,filename,brief,validBrief,isBusy}){
   let playing=false,raf=null,start=0,frame=0,lastSource=null,lastFlip=null,sheet=null,revision=0;
@@ -10,16 +11,20 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     $('sheet-clear').hidden=!sheet;$('animation-count').disabled=Boolean(sheet)||isBusy();
     for(const id of ['animation-amount','walk-stride','rig-head','rig-hip','rig-arms','rig-reset','rig-guides'])$(id).disabled=Boolean(sheet)||isBusy();
     if(sheet)$('animation-count').value=$('sheet-frame-count').value;
+    const blocked=!sheet&&source().cutout?.review?.warnings?.some(w=>['frame-edge-contact','missing-visible-parts','wide-silhouette-check-anatomy'].includes(w));
+    for(const id of ['animation-play','animation-export','animation-sheet'])$(id).disabled=isBusy()||Boolean(blocked);
   }
   function renderTo(target,v,id,index,guides=false){
     const s=source(),phase=index/((id==='jump'||id==='cast')?v.count-1:v.count);let anchors;
+    if(!sheet&&s.cutout?.review?.warnings?.some(w=>['frame-edge-contact','missing-visible-parts','wide-silhouette-check-anatomy'].includes(w))){target.getContext('2d').clearRect(0,0,target.width,target.height);throw new Error('Bu adayda kesilme veya ayrışmayan uzuv riski var. Animasyon yerine yeni bir aday üret veya düzeltilmiş kareleri içe aktar.');}
     if(sheet){const row=v.spriteSheet.mapping[CLIPS.indexOf(id)];drawSheetFrame(target,sheet.image,v.spriteSheet.columns,v.spriteSheet.rows,row,index,s.flip,v.count);}
+    else if(s.cutout){anchors=renderCutoutFrame(target,s.cutout,v,id,phase,{flip:s.flip,pixel:s.pixel,guides});}
     else{anchors=renderFrame(target,s.image,s.bounds,v,id,phase,{flip:s.flip,pixel:s.pixel,guides});if(target.dataset.renderer!=='mesh')throw new Error('Ağ animasyonu için tarayıcıda WebGL gerekli. Hazır sprite sheet karelerini kullanabilirsin.');}
     if(id==='cast')renderPower(target,v.power,phase,anchors||{flip:s.flip});
   }
   function draw(){
     const s=source();if(!s.image)return;syncMode();const v=settings();frame=Math.min(frame,v.count-1);
-    try{renderTo(canvas,v,v.clip,frame,$('rig-guides').checked);$('animation-method').textContent=sheet?`Orijinal kareler · ${sheet.name}`:'Kesintisiz ağ · Serbest adım ve ağırlık aktarımı';}
+    try{renderTo(canvas,v,v.clip,frame,$('rig-guides').checked);$('animation-method').textContent=sheet?`Orijinal kareler · ${sheet.name}`:s.cutout?'Üretimden hazırlanan ayrı katmanlar · Tahmini eklemler':'Kesintisiz ağ · Serbest adım ve ağırlık aktarımı';}
     catch(error){pause();$('animation-method').textContent=error.message;}
     $('animation-frame').max=v.count-1;$('animation-frame').value=frame;$('animation-counter').textContent=`Kare ${frame+1} / ${v.count} · ${(v.count/v.fps).toFixed(2)} sn`;
     $('animation-amount-value').textContent=`%${Math.round(v.amount*100)}`;for(const key of ['head','hip','arms'])$(`rig-${key}-value`).textContent=`%${Math.round(v.rig[key]*100)}`;
@@ -53,7 +58,7 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     const s=source(),v=settings(),plan=framePlan(v.count,v.size),layout=atlasLayout(v.count,v.size),atlas=document.createElement('canvas');atlas.width=layout.width;atlas.height=layout.height;
     const ctx=atlas.getContext('2d'),cell=document.createElement('canvas');cell.width=cell.height=v.size;
     const clips=plan.map(clip=>({id:clip.id,frames:clip.frames.map(f=>{renderTo(cell,v,clip.id,f.index);ctx.drawImage(cell,f.x,f.y);return cell.toDataURL('image/png');})}));
-    return {...brief(),style:s.style,source:sheet?'import':s.source,method:sheet?'sprite-sheet':'continuous-mesh',pivotY:sheet?($('sheet-pivot').value==='center'?.5:0):.16,ppu:Number($('ppu').value),frameSize:v.size,frameCount:v.count,fps:v.fps,power:v.power,sheet:atlas.toDataURL('image/png'),clips};
+    return {...brief(),style:s.style,source:sheet?'import':s.source,method:sheet?'sprite-sheet':s.cutout?'layered-cutout':'continuous-mesh',pivotY:sheet?($('sheet-pivot').value==='center'?.5:0):.16,ppu:Number($('ppu').value),frameSize:v.size,frameCount:v.count,fps:v.fps,power:v.power,sheet:atlas.toDataURL('image/png'),clips};
   }
   async function exportAnimation(pngOnly=false){
     if(isBusy()||!validBrief()||!$('ppu').reportValidity())return;pause();

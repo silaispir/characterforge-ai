@@ -23,7 +23,7 @@ export async function readLatestLocal() {
     return result;
   } catch { throw new HttpError(404, 'Kaydedilmiş yerel üretim bulunamadı.'); }
 }
-export async function runLocal(brief, reference, generation = {}) {
+export async function runLocal(brief, reference, generation = {}, production = false) {
   if (!(await localStatus()).configured) throw new HttpError(503, 'Ücretsiz yerel model henüz kurulmadı. Proje klasöründe npm run setup:local komutunu çalıştır.');
   await writeFile(progressPath, JSON.stringify({stage:'Yerel motor başlatılıyor',updatedAt:Date.now()/1000}));
   return new Promise((resolveResult, reject) => {
@@ -43,16 +43,16 @@ export async function runLocal(brief, reference, generation = {}) {
         const result = JSON.parse(output.trim().split(/\r?\n/).at(-1));
         if (result.error || code !== 0) {
           await writeFile(resolve(root, '.local/last-generation.log'), diagnostic + '\n' + String(result.error || 'Process exited with code ' + code));
-          return done(new HttpError(502, 'Yerel üretim tamamlanamadı. Ayrıntılar: .local/last-generation.log.'));
+          return done(result.errorCode==='content-filter'?new HttpError(422,'Görünüm adaylarından biri modelin güvenlik filtresinden geçmedi. Farklı bir betimleme veya tasarım koduyla tekrar dene.'):new HttpError(502, 'Yerel üretim tamamlanamadı. Ayrıntılar: .local/last-generation.log.'));
         }
         const png = decodePng(result.image);
         const createdAt = new Date().toISOString();
         await writeFile(resolve(root, '.local/latest.png'), png.bytes);
-        await writeFile(resolve(root, '.local/latest.json'), JSON.stringify({ brief, model: result.model, seed: result.seed, generation:result.generation, usedPrompt:result.usedPrompt, promptTruncated:result.promptTruncated, createdAt, provider:'local' }));
+        await writeFile(resolve(root, '.local/latest.json'), JSON.stringify({ brief, model: result.model, seed: result.seed, generation:result.generation, usedPrompt:result.usedPrompt, promptTruncated:result.promptTruncated, assetKit:result.assetKit, createdAt, provider:'local' }));
         done(null, { ...result, createdAt, provider:'local' });
       } catch { done(new HttpError(502, 'Yerel modelden geçerli bir sonuç alınamadı. .local/last-generation.log dosyasını kontrol et.')); }
     });
     job.stdin.on('error', () => {});
-    job.stdin.end(JSON.stringify({ brief, reference, generation }));
+    job.stdin.end(JSON.stringify({ brief, reference, generation, production }));
   });
 }
