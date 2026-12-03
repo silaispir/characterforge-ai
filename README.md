@@ -1,6 +1,6 @@
 # CharacterForge AI
 
-Unity için AI destekli, yerel çalışan 2D karakter atölyesi. Türkçe betimlemeden karakter üretimi, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı için ilk sürüm.
+Unity için AI destekli, yerel çalışan 2D karakter atölyesi. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
 ## Başlat
 
@@ -28,7 +28,26 @@ Windows’ta klasördeki `start.bat` dosyasını da çalıştırabilirsin. Sunuc
 - Unity ZIP paketi: PNG, JSON ayar dosyası, C# Editor importer ve yönergeler.
 - PPU ve pivot seçimi. Pixel Art için Point, diğer tarzlar için Bilinear filtreleme.
 
-## Gerçek AI üretimini etkinleştir
+## Ücretsiz yerel AI üretimini etkinleştir
+
+Python 3.10–3.13, Node.js 22.15+ ve ilk kurulum için internet gerekir. Proje klasöründe:
+
+```powershell
+npm run setup:local
+npm start
+```
+
+Atölyede **Bu bilgisayarda · Ücretsiz** motorunu seç. API anahtarı veya ücretli hesap gerekmez. PyTorch ve model dosyaları birkaç GB indirir; kurulum bağlantıya göre uzun sürebilir. Yaklaşık 15 GB boş alan ayırmak uygundur. Modeller ve izole Python ortamı `.local/` altında tutulur ve GitHub’a gönderilmez. İndirme yarıda kesilirse aynı komutu tekrar çalıştır. Model indirmeleri kaldığı yerden devam eder ve sağlanan LFS SHA256 değerleri kontrol edilir.
+
+Stable Diffusion 1.5 512×512 görsel üretir. Türkçe metin Helsinki-NLP çeviri modeliyle **bilgisayarında** İngilizceye çevrilir. Kurulumdan sonra üretim sırasında modeller çevrimdışı yüklenir; metinler üçüncü taraf servise gönderilmez. Üretim başına API ücreti yoktur; elektrik, RAM ve GPU kullanılır.
+
+GTX 1650 / 1660 kartlarında tam hassasiyet ve katman bazında CPU offload kullanılır. Bu düşük VRAM kullanımını önceler ve yavaş olabilir. Her işten sonra Python süreci kapanarak GPU belleğini serbest bırakır. Varsayılan 16 adım; `.env` içinde `LOCAL_AI_STEPS=8`–`40` ile değiştirilebilir.
+
+Yerel model, karmaşık talimatlara uyum ve karakter tutarlılığı açısından sınırlıdır. Açık beyaz arka plan istenir; yalnızca kenarlara bağlı beyaza yakın bölgeler basit bir yöntemle şeffaflaştırılır. Bu işlem anlamsal segmentasyon değildir; beyaz saç ve kıyafet kenarlarını kontrol et. İçe aktarılan PNG dosyaları bu temizleme işleminden geçirilmez. Renk paleti yaklaşık renk adlarıyla yönlendirilir; kesin renk eşleşmesi garanti edilmez.
+
+Model kartları: [Stable Diffusion 1.5 / CreativeML OpenRAIL-M](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5), [Helsinki-NLP Türkçe–İngilizce](https://huggingface.co/Helsinki-NLP/opus-mt-tr-en). Kullanım koşulları model kartlarında yer alır.
+
+## İsteğe bağlı ücretli OpenAI bağlantısı
 
 ```powershell
 Copy-Item .env.example .env
@@ -38,7 +57,7 @@ Copy-Item .env.example .env
 
 **API anahtarını GitHub’a veya sohbete gönderme.** `.env` Git tarafından yok sayılır. Anahtar yalnızca Node sunucusunda kullanılır ve tarayıcıya aktarılmaz. Betimleme ve seçilen referans görsel, üretim/düzenleme isteği sırasında OpenAI’a gönderilir. ChatGPT aboneliği API kullanımını kapsamaz; her üretim/düzenleme ücretli olabilir. Otomatik tekrar deneme yapılmaz.
 
-Anahtar olmadan örnekler, PNG içe aktarma, koleksiyon ve Unity dışa aktarma çalışır. Üretim düğmesi bağlantı kurulumunu gösterir; sahte AI sonucu üretmez.
+OpenAI anahtarı yalnızca **OpenAI API · Ücretli** motoru için gereklidir. Ücretsiz motor seçildiğinde ücretli API’ye otomatik geçiş yapılmaz. Yerel model henüz kurulmadıysa örnekler, PNG içe aktarma, koleksiyon ve Unity dışa aktarma çalışır.
 
 ## Unity’ye aktar
 
@@ -64,7 +83,7 @@ npm test
 
 Testler: betimleme doğrulama, PNG boyutu, ZIP CRC/binary bütünlüğü, Unity metadata, HTTP istek işleyicisi, çapraz kaynak istek engeli ve API anahtarı eksikliği. Üretim/düzenleme bağlantısı sahte servis yanıtlarıyla test edilir; gerçek API üretimi test sırasında çağrılmaz. HTTP testleri ağ soketi açmadan gerçek istek işleyicisini çalıştırır.
 
-İlk geliştirme oturumunda 7 test ve JavaScript sözdizimi kontrolleri geçti. Oturumun ağ yalıtımı nedeniyle tarayıcı yerel sunucuya bağlanamadı; görsel ve etkileşim kontrolleri henüz tamamlanmadı. Gerçek AI üretimi ve Unity Editor testi de bekliyor.
+Sekiz Node testi ve iki Python görsel işleme testi bulunur. Python testlerini `python -m unittest discover -s tests -p test_image_utils.py` ile çalıştırabilirsin (Pillow gerekir). Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
 
 ## Mimari
 

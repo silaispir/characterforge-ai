@@ -52,7 +52,7 @@ test('HTTP handler exports correct Unity metadata and rejects cross-origin write
   const bad=await call('/api/export',{...request,body:'{bad'});assert.equal(bad.status,400);
   const unknown=await call('/api/unknown');assert.equal(unknown.status,404);
   const traversal=await call('/%2e%2e%5c.env');assert.equal(traversal.status,403);
-  if(!status.configured){const generated=await call('/api/generate',{...request,body:JSON.stringify(brief)});assert.equal(generated.status,503);assert.match((await generated.json()).error,/OPENAI_API_KEY/);}
+  if(!status.configured){const generated=await call('/api/generate',{...request,body:JSON.stringify({...brief,provider:'openai'})});assert.equal(generated.status,503);assert.match((await generated.json()).error,/OPENAI_API_KEY/);}
 });
 test('AI generation uses one transparent PNG request and editing sends the reference',async()=>{
   const calls=[];const server=createServer({apiKey:'test-only-not-a-real-key',fetchImpl:async(url,options)=>{calls.push({url,options});return {ok:true,json:async()=>({data:[{b64_json:png().toString('base64')}]})};}});
@@ -63,4 +63,11 @@ test('AI generation uses one transparent PNG request and editing sends the refer
 test('provider errors do not leak upstream details or secrets and are not retried',async()=>{
   let calls=0;const server=createServer({apiKey:'do-not-leak',fetchImpl:async()=>{calls++;return {ok:false,status:401,text:async()=>'{secret: do-not-leak}'};}});
   const response=await dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(brief)});assert.equal(response.status,502);assert.equal(calls,1);assert.doesNotMatch(await response.text(),/do-not-leak/);
+});
+test('free local provider never falls back to paid API, and passes reference to the local runner',async()=>{
+  let paidCalls=0,received;
+  const server=createServer({apiKey:'must-not-be-used',fetchImpl:async()=>{paidCalls++;throw new Error('Paid call is forbidden');},localRunner:async(b,ref)=>{received={b,ref};return {image:'local-output',provider:'local'};}});
+  const reference='data:image/png;base64,'+png().toString('base64');
+  const response=await dispatch(server,'/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...brief,provider:'local',reference,revision:'Yeşil pelerin'})});
+  assert.equal(response.status,200);assert.equal(paidCalls,0);assert.equal(received.b.name,brief.name);assert.equal(received.ref,reference);assert.equal((await response.json()).provider,'local');
 });

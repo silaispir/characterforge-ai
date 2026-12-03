@@ -1,6 +1,6 @@
 import { SAMPLES, createSprite } from './sprites.js';
 const $=id=>document.getElementById(id);
-const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null};
+const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local'};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
 let db, toastTimer, pendingDelete=null, connectionKnown=false;
 const sourceLabels={demo:'Örnek karakter · AI üretimi değil',ai:'AI ile üretildi · Sonucu kontrol et',import:'İçe aktarılan PNG'};
@@ -43,10 +43,14 @@ function useSample(sample){
   document.querySelectorAll('.palette input').forEach((el,i)=>el.value=sample.palette[i]);state.style='pixel';state.imageStyle='pixel';render();
 }
 async function connection(showResult=false){
-  try{const res=await fetch('/api/status');if(!res.ok)throw new Error();const data=await res.json();state.configured=data.configured;connectionKnown=true;
-    $('connection-text').textContent=state.configured?'AI bağlantısı hazır':'Örnek mod · AI bağlı değil';$('connection-button').classList.toggle('ready',state.configured);
-    $('generate-label').textContent=state.configured?'Karakter oluştur':'AI bağlantısını kur';
-    $('connection-result').textContent=showResult?(state.configured?`Bağlantı hazır. Model: ${data.model}`:'Henüz API anahtarı bulunamadı. .env dosyasını kaydedip sunucuyu yeniden başlat.') : '';
+  const local=state.provider==='local';
+  $('local-setup').hidden=!local;$('openai-setup').hidden=local;
+  $('provider-note').textContent=local?'Yerel model daha yavaş ve talimata uyumu sınırlıdır. Beyaz kenar zemini otomatik temizlenir; saç ve kıyafet kenarlarını kontrol et. Elektrik ve donanım kaynaklarını kullanır.':'OpenAI API ücretlidir. ChatGPT aboneliği API kullanımını kapsamaz. Betimleme ve referans görsel üretim sırasında OpenAI’a gönderilir.';
+  $('generation-note').textContent=local?'Yerel model: API anahtarı ve üretim ücreti yok. Bilgisayarında çalışır.':'Her üretim bir görsel oluşturur. OpenAI API kullanımı ücretlidir.';
+  try{const res=await fetch('/api/status');if(!res.ok)throw new Error();const data=await res.json();const active=data.providers?.[state.provider]||data;state.configured=active.configured;connectionKnown=true;
+    $('connection-text').textContent=state.configured?(local?'Yerel AI · Ücretsiz':'OpenAI API · Ücretli'):(local?'Yerel model kurulumu gerekli':'OpenAI API bağlı değil');$('connection-button').classList.toggle('ready',state.configured);
+    $('generate-label').textContent=state.configured?'Karakter oluştur':local?'Ücretsiz motoru kur':'AI bağlantısını kur';
+    $('connection-result').textContent=showResult?(state.configured?`Bağlantı hazır. Model: ${active.model}`:local?'Yerel modelin kurulumu henüz tamamlanmadı. npm run setup:local komutunu çalıştır.':'Henüz API anahtarı bulunamadı. .env dosyasını kaydedip sunucuyu yeniden başlat.') : '';
     if(showResult&&state.configured)toast('AI bağlantısı hazır. Artık karakter üretebilirsin.');
   }catch{state.configured=false;connectionKnown=false;$('connection-text').textContent='Sunucuya ulaşılamıyor';$('generate-label').textContent='Bağlantıyı kontrol et';if(showResult)$('connection-result').textContent='Sunucuya ulaşılamıyor. npm start ile başlatıp tekrar dene.';}
 }
@@ -57,12 +61,18 @@ async function generate(edit=false){
   if(!state.configured){$('connection-dialog').showModal();return;}
   if(!validBrief())return;
   if(edit&&!$('revision').value.trim()){toast('Nasıl bir değişiklik istediğini yaz.',true);$('revision').focus();return;}
-  const data={...brief(),revision:edit?$('revision').value.trim():''};
+  const data={...brief(),provider:state.provider,revision:edit?$('revision').value.trim():''};
   if(edit){const ref=document.createElement('canvas');paint(ref,1024);data.reference=ref.toDataURL('image/png');}
   else if(state.reference)data.reference=state.reference;
   const started=Date.now();busy(true);
   $('generation-time').textContent='Bu işlem birkaç dakika sürebilir.';
-  const timer=setInterval(()=>$('generation-time').textContent=`${Math.floor((Date.now()-started)/1000)} sn · Görsel hazırlanıyor…`,1000);
+  let polling=false;
+  const timer=setInterval(async()=>{
+    const elapsed=Math.floor((Date.now()-started)/1000);
+    if(state.provider!=='local'){$('generation-time').textContent=`${elapsed} sn · Görsel hazırlanıyor…`;return;}
+    if(polling)return;polling=true;
+    try{const info=await(await fetch('/api/status')).json();const p=info.providers?.local?.progress;$('generation-time').textContent=p?`${elapsed} sn · ${p.stage}${p.step!=null?` · ${p.step}/${p.total}`:''}`:`${elapsed} sn · Yerel motor hazırlanıyor…`;}catch{}finally{polling=false;}
+  },2000);
   try{
     const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'Karakter üretilemedi.');
@@ -97,7 +107,7 @@ async function loadCharacter(record){
 async function renderLibrary(){
   const grid=$('library-grid');grid.replaceChildren();
   try{const rows=await allCharacters();if(!rows.length){const empty=document.createElement('p');empty.className='empty-library';empty.textContent='İlk kahramanın burada seni bekliyor. Atölyedeki kalp düğmesiyle bir karakter kaydet.';grid.append(empty);return;}
-    rows.forEach(record=>{const card=document.createElement('div');card.className='library-card';const open=document.createElement('button');open.className='library-open';const img=document.createElement('img');img.src=record.thumbnail;img.alt=record.name;if(record.style==='pixel')img.style.imageRendering='pixelated';const name=document.createElement('strong');name.textContent=record.name;const meta=document.createElement('small');meta.textContent=`${styles[record.style]} · ${new Date(record.updatedAt).toLocaleDateString('tr-TR')}`;open.append(img,name,meta);open.addEventListener('click',()=>loadCharacter(record));const del=document.createElement('button');del.className='delete-card';del.textContent='×';del.setAttribute('aria-label',`${record.name} kaydını sil`);del.addEventListener('click',()=>{pendingDelete=record.id;$('confirm-dialog').showModal();});card.append(open,del);grid.append(card);});
+    rows.forEach(record=>{const card=document.createElement('div');card.className='library-card';const open=document.createElement('button');open.className='library-open';open.setAttribute('aria-label',record.name+' karakterini aç');const img=document.createElement('img');img.src=record.thumbnail;img.alt=record.name;if(record.style==='pixel')img.style.imageRendering='pixelated';const name=document.createElement('strong');name.textContent=record.name;const meta=document.createElement('small');meta.textContent=`${styles[record.style]} · ${new Date(record.updatedAt).toLocaleDateString('tr-TR')}`;open.append(img,name,meta);open.addEventListener('click',()=>loadCharacter(record));const del=document.createElement('button');del.className='delete-card';del.textContent='×';del.setAttribute('aria-label',`${record.name} kaydını sil`);del.addEventListener('click',()=>{pendingDelete=record.id;$('confirm-dialog').showModal();});card.append(open,del);grid.append(card);});
   }catch{const p=document.createElement('p');p.className='empty-library';p.textContent='Bu tarayıcıda karakter koleksiyonu açılamadı. PNG indirerek çalışmanı yedekleyebilirsin.';grid.append(p);}
 }
 async function importPng(file,asReference=false){
@@ -131,6 +141,7 @@ document.querySelectorAll('.palette input').forEach(el=>el.addEventListener('inp
 $('description').addEventListener('input',()=>{$('prompt-count').textContent=`${$('description').value.length} / 2400`;});
 $('brief-form').addEventListener('submit',e=>{e.preventDefault();generate();});$('revise-button').addEventListener('click',()=>generate(true));
 $('connection-button').addEventListener('click',()=>{$('connection-dialog').showModal();});$('refresh-connection').addEventListener('click',()=>connection(true));
+$('provider').addEventListener('change',()=>{state.provider=$('provider').value;connectionKnown=false;connection(true);});
 $('guide-nav').addEventListener('click',()=>$('guide-dialog').showModal());$('library-nav').addEventListener('click',async()=>{await renderLibrary();$('library-dialog').showModal();});$('studio-nav').addEventListener('click',()=>document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'}));
 document.querySelectorAll('.close-dialog').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 $('save-button').addEventListener('click',()=>saveCharacter().catch(e=>toast(e.message||'Karakter kaydedilemedi.',true)));

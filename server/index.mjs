@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve, sep, extname } from 'node:path';
 import { HttpError, validateBrief, buildPrompt, decodePng, validateExport } from './domain.mjs';
 import { createZip } from './zip.mjs';
+import { localStatus, runLocal } from './local-ai.mjs';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
 const importer = await readFile(new URL('../unity/Editor/CharacterForgeImporter.cs', import.meta.url), 'utf8');
@@ -26,7 +27,7 @@ async function body(req) {
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Geçersiz JSON.'); }
 }
-export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fetch } = {}) {
+export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fetch, localStatusImpl = localStatus, localRunner = runLocal } = {}) {
   let generating = false;
   return http.createServer(async (req, res) => {
     try {
@@ -34,13 +35,23 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) throw new HttpError(403, 'Yalnızca yerel bağlantı kabul edilir.');
       if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) throw new HttpError(403, 'Bu kaynaktan istek kabul edilmiyor.');
       const url = new URL(req.url, `http://${req.headers.host}`);
-      if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, { configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.1.0' });
+      if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.2.0', busy: generating,
+        providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel } }
+      });
       if (req.method === 'POST' && url.pathname === '/api/generate') {
         const input = await body(req), brief = validateBrief(input);
         const reference = input.reference ? decodePng(input.reference) : null;
         if (brief.revision && !reference) throw new HttpError(400, 'Düzenleme için referans karakter gerekli.');
-        if (!apiKey) throw new HttpError(503, 'AI bağlantısı kurulmamış. .env dosyasına OPENAI_API_KEY ekleyip uygulamayı yeniden başlat. Örnekler ve PNG içe aktarma çalışır.');
+        const provider = input.provider || (apiKey ? 'openai' : 'local');
+        if (!['local', 'openai'].includes(provider)) throw new HttpError(400, 'Geçersiz üretim motoru.');
         if (generating) throw new HttpError(429, 'Bir karakter zaten üretiliyor. Tamamlandıktan sonra tekrar dene.');
+        if (provider === 'local') {
+          generating = true;
+          try { return json(res, 200, await localRunner(brief, input.reference || null)); }
+          finally { generating = false; }
+        }
+        if (!apiKey) throw new HttpError(503, 'AI bağlantısı kurulmamış. .env dosyasına OPENAI_API_KEY ekleyip uygulamayı yeniden başlat. Örnekler ve PNG içe aktarma çalışır.');
         generating = true;
         try {
           let requestBody, contentType;
@@ -63,7 +74,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
           if (!encoded) throw new HttpError(502, 'AI servisinden görsel alınamadı.');
           const image = `data:image/png;base64,${encoded}`;
           decodePng(image);
-          return json(res, 200, { image, model: imageModel, createdAt: new Date().toISOString() });
+          return json(res, 200, { image, model: imageModel, provider:'openai', createdAt: new Date().toISOString() });
         } finally { generating = false; }
       }
       if (req.method === 'POST' && url.pathname === '/api/export') {
