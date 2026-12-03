@@ -4,10 +4,10 @@ const $=id=>document.getElementById(id);
 export function createAnimationEditor({source,toast,download,filename,brief,validBrief,isBusy}){
   let playing=false,raf=null,start=0,frame=0,lastSource=null,lastFlip=null,sheet=null,revision=0;
   const canvas=$('animation-canvas');
-  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
+  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,stride:Number($('walk-stride').value)/100,rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
   function syncMode(){
     $('sheet-clear').hidden=!sheet;$('animation-count').disabled=Boolean(sheet)||isBusy();
-    for(const id of ['animation-amount','rig-head','rig-hip','rig-arms','rig-reset','rig-guides'])$(id).disabled=Boolean(sheet)||isBusy();
+    for(const id of ['animation-amount','walk-stride','rig-head','rig-hip','rig-arms','rig-reset','rig-guides'])$(id).disabled=Boolean(sheet)||isBusy();
     if(sheet)$('animation-count').value=$('sheet-columns').value;
   }
   function renderTo(target,v,id,index,guides=false){
@@ -18,10 +18,11 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
   }
   function draw(){
     const s=source();if(!s.image)return;syncMode();const v=settings();frame=Math.min(frame,v.count-1);
-    try{renderTo(canvas,v,v.clip,frame,$('rig-guides').checked);$('animation-method').textContent=sheet?`Orijinal kareler · ${sheet.name}`:'Kesintisiz ağ · Ağırlıklı deformasyon ve ayak hedefleme';}
+    try{renderTo(canvas,v,v.clip,frame,$('rig-guides').checked);$('animation-method').textContent=sheet?`Orijinal kareler · ${sheet.name}`:'Kesintisiz ağ · Serbest adım ve ağırlık aktarımı';}
     catch(error){pause();$('animation-method').textContent=error.message;}
     $('animation-frame').max=v.count-1;$('animation-frame').value=frame;$('animation-counter').textContent=`Kare ${frame+1} / ${v.count} · ${(v.count/v.fps).toFixed(2)} sn`;
     $('animation-amount-value').textContent=`%${Math.round(v.amount*100)}`;for(const key of ['head','hip','arms'])$(`rig-${key}-value`).textContent=`%${Math.round(v.rig[key]*100)}`;
+    $('walk-stride-value').textContent=`%${Math.round(v.stride*100)}`;
   }
   function pause(){playing=false;if(raf!=null)cancelAnimationFrame(raf);raf=null;$('animation-play').textContent='Oynat';$('animation-play').setAttribute('aria-pressed','false');}
   function tick(now){
@@ -30,7 +31,7 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     frame=index%v.count;draw();if(playing)raf=requestAnimationFrame(tick);
   }
   $('animation-play').addEventListener('click',()=>{if(isBusy())return;if(playing){pause();return;}playing=true;start=performance.now()-(frame===settings().count-1?0:frame/settings().fps*1000);$('animation-play').textContent='Duraklat';$('animation-play').setAttribute('aria-pressed','true');raf=requestAnimationFrame(tick);});
-  for(const id of ['animation-clip','animation-fps','animation-count','animation-size','animation-amount','rig-head','rig-hip','rig-arms','rig-guides','sheet-columns','sheet-rows','sheet-idle','sheet-walk','sheet-jump','sheet-pivot'])$(id).addEventListener('input',()=>{pause();frame=0;draw();});
+  for(const id of ['animation-clip','animation-fps','animation-count','animation-size','animation-amount','walk-stride','rig-head','rig-hip','rig-arms','rig-guides','sheet-columns','sheet-rows','sheet-idle','sheet-walk','sheet-jump','sheet-pivot'])$(id).addEventListener('input',()=>{pause();frame=0;draw();});
   $('animation-frame').addEventListener('input',()=>{pause();frame=Number($('animation-frame').value);draw();});
   $('rig-reset').addEventListener('click',()=>{for(const [key,value] of Object.entries(DEFAULT_RIG))$(`rig-${key}`).value=value*100;pause();frame=0;draw();});
   async function loadSheet(data,name,token){
@@ -66,8 +67,9 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     pause();sheet=null;const token=++revision,v=value||{};
     for(const [id,key,fallback,allowed] of [['animation-clip','clip','idle',CLIPS],['animation-fps','fps',12,[8,12,16]],['animation-count','count',12,[4,6,8,12,16]],['animation-size','size',256,[128,256,512]]])$(id).value=allowed.includes(v[key])?v[key]:fallback;
     $('animation-amount').value=Number.isFinite(v.amount)?Math.max(0,Math.min(100,v.amount*100)):45;
+    $('walk-stride').value=Number.isFinite(v.stride)?Math.max(30,Math.min(120,v.stride*100)):90;
     for(const [key,fallback] of Object.entries(DEFAULT_RIG))$(`rig-${key}`).value=Number.isFinite(v.rig?.[key])?v.rig[key]*100:fallback*100;
     frame=0;
     if(v.spriteSheet){const input=v.spriteSheet;$('sheet-columns').value=input.columns;$('sheet-rows').value=input.rows;CLIPS.forEach((id,i)=>$('sheet-'+id).value=(input.mapping?.[i]??i)+1);$('sheet-pivot').value=input.pivot||'bottom';loadSheet(input.image,input.name||'Kaydedilmiş sprite sheet',token).catch(error=>toast(error.message,true));}
-  },refresh(){const s=source();if(s.image!==lastSource||s.flip!==lastFlip){pause();frame=0;lastSource=s.image;lastFlip=s.flip;}draw();},pause};
+  },refresh(){const s=source();if(s.image!==lastSource||s.flip!==lastFlip){pause();frame=0;lastSource=s.image;lastFlip=s.flip;}draw();},drawFrame(target,clip,index){renderTo(target,settings(),clip,index);},pause};
 }

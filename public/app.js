@@ -1,10 +1,12 @@
 import { SAMPLES, createSprite } from './sprites.js';
 import { alphaBounds, placement } from './framing.js';
 import { createAnimationEditor } from './animation-editor.js';
+import { WORLD, CAST } from './world.js';
+import { createTestScene } from './test-scene.js';
 const $=id=>document.getElementById(id);
 const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
-let db, toastTimer, pendingDelete=null, connectionKnown=false, animator;
+let db, toastTimer, pendingDelete=null, connectionKnown=false, animator, demo;
 const sourceLabels={demo:'Kodla çizilmiş demo',concept:'Hazır konsept · AI çizimi',ai:'AI ile üretildi · Sonucu kontrol et',import:'İçe aktarılan PNG'};
 const styles={pixel:'PIXEL ART',painted:'BOYAMA',ink:'ÇİZGİ'};
 function toast(message,error=false){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').classList.toggle('error',error);$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,error?9000:5000);}
@@ -46,14 +48,19 @@ function render(){
   $('reference-name').textContent=state.reference?'Referans PNG eklendi':'Çizimini veya PNG karakterini ekle';
   $('reference-icon').textContent=state.reference?'✓':'⊕';$('clear-reference').hidden=!state.reference;
   animator?.refresh();
+  document.querySelectorAll('[data-concept]').forEach(b=>{const selected=state.source==='concept'&&b.dataset.concept===state.conceptId;b.setAttribute('aria-pressed',String(selected));});
+  const actor=state.source==='concept'?CAST.find(item=>item.id===state.conceptId):null;$('world-character-info').textContent=actor?actor.motivation+' '+actor.ability:'Atölyede açık olan karakterle hareketi deneyebilirsin.';
+  demo?.refresh();
 }
 function setStyle(style){state.style=style;render();}
 async function loadImage(data){const img=new Image();img.src=data;await img.decode();return img;}
-async function useConcept(){
+async function useConcept(id='luna'){
   if(state.busy)return;
-  const image=await loadImage('/art/luna-concept.png');if(state.busy)return;
+  const actor=CAST.find(item=>item.id===id)||CAST[0];
+  const image=await loadImage(actor.image);if(state.busy)return;
   state.image=image;state.source='concept';state.sourceWidth=image.width;state.sourceHeight=image.height;state.style=state.imageStyle='painted';state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;state.id=null;state.createdAt=null;state.model='ChatGPT · hazır konsept';state.generation=null;state.promptTruncated=false;
-  $('name').value='Luna — Ay Işığı Simyacısı';$('description').value='Yetişkin kadın orman simyacısı; gümüş saçlı, mor şapkalı, altın işlemeli mor deri tunikli, koyu pantolonlu ve uzun çizmeli. Kısa pelerini ve kemerinde turkuaz iksir şişeleri var. Önden, ayakta, kolları gövdeden ayrık nötr poz.';$('view').value='front';$('revision').value='';$('seed').value='';$('framing').value='original';animator.restore({count:8,fps:12,size:512,amount:.45,rig:{head:.25,hip:.53,arms:.25}});render();
+  state.conceptId=actor.id;
+  $('name').value=actor.name+' — '+actor.title;$('description').value=actor.description;$('view').value='front';$('revision').value='';$('seed').value='';$('framing').value='original';document.querySelectorAll('.palette input').forEach((el,i)=>el.value=actor.palette[i]);animator.restore({clip:'walk',count:8,fps:12,size:512,amount:.65,stride:.9,rig:actor.rig});$('world-character-info').textContent=actor.motivation+' '+actor.ability;render();
 }
 function useSample(sample){
   if(state.busy)return;
@@ -119,12 +126,13 @@ async function saveCharacter(notify=true){
   const thumb=document.createElement('canvas');paint(thumb,256);
   // Preserve source pixels; framing and mirror remain reversible after loading.
   const record={...brief(),style:state.imageStyle,id:state.id||crypto.randomUUID(),image:rawImageData(),thumbnail:thumb.toDataURL('image/png'),source:state.source,sourceWidth:state.sourceWidth,sourceHeight:state.sourceHeight,createdAt:state.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),model:state.model,generation:state.generation,promptTruncated:state.promptTruncated,framing:$('framing').value,flip:state.flip,ppu:Number($('ppu').value)||64,size:Number($('export-size').value),pivot:$('pivot').value,animation:animator.settings()};
+  record.conceptId=state.source==='concept'?state.conceptId||null:null;
   await dbOperation('readwrite',s=>s.put(record));state.id=record.id;state.createdAt=record.createdAt;await updateCount();if(notify)toast('Karakter bu tarayıcıdaki koleksiyonuna kaydedildi.');
 }
 async function loadCharacter(record){
   if(state.busy){toast('Üretim tamamlandıktan sonra karakter açabilirsin.');return;}
   try{const img=await loadImage(record.image);state.image=img;state.source=record.source;state.sourceWidth=record.sourceWidth;state.sourceHeight=record.sourceHeight;state.style=record.style;state.imageStyle=record.style;state.id=record.id;state.createdAt=record.createdAt;state.model=record.model;state.sampleId=null;state.flip=false;state.zoom=1;state.reference=null;
-    state.flip=Boolean(record.flip);state.generation=record.generation||null;state.promptTruncated=Boolean(record.promptTruncated);$('framing').value=record.framing||'original';restoreGenerationControls();animator.restore(record.animation);
+    state.flip=Boolean(record.flip);state.generation=record.generation||null;state.promptTruncated=Boolean(record.promptTruncated);state.conceptId=record.conceptId||null;$('framing').value=record.framing||'original';restoreGenerationControls();animator.restore(record.animation);
     $('name').value=record.name;$('description').value=record.description;$('view').value=record.view;$('revision').value='';$('ppu').value=record.ppu;$('export-size').value=record.size;$('pivot').value=record.pivot;
     document.querySelectorAll('.palette input').forEach((el,i)=>el.value=record.palette[i]);render();$('library-dialog').close();toast('Karakter atölyeye açıldı.');
   }catch{toast('Karakter kaydı açılamadı.',true);}
@@ -199,7 +207,12 @@ $('cancel-delete').addEventListener('click',()=>$('confirm-dialog').close());$('
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!document.querySelector('dialog[open]')){e.preventDefault();generate();}});
 window.addEventListener('beforeunload',e=>{if(state.busy){e.preventDefault();e.returnValue='';}});
 animator=createAnimationEditor({source:()=>{if(state.image)refreshBounds();return {image:state.image,bounds:state.bounds||{x:0,y:0,width:state.sourceWidth,height:state.sourceHeight},flip:state.flip,pixel:state.imageStyle==='pixel',style:state.imageStyle,source:state.source};},toast,download,filename,brief,validBrief,isBusy:()=>state.busy});
-const conceptButton=document.createElement('button');conceptButton.className='concept-card';conceptButton.innerHTML='<img src="/art/luna-concept.png" alt="Luna profesyonel karakter konsepti"><span><strong>Luna · Konsept çizim</strong><small>Hazır AI çizimi · Yerel motor çıktısı değildir</small></span>';
-conceptButton.addEventListener('click',()=>useConcept().catch(()=>toast('Konsept açılamadı.',true)));$('sample-grid').before(conceptButton);
+const gallery=document.createElement('div');gallery.className='concept-gallery';
+for(const actor of CAST){
+  for(const host of [gallery,$('world-cast')]){const button=document.createElement('button');button.className='concept-card';button.dataset.concept=actor.id;button.setAttribute('aria-label',actor.name+' karakterini aç');const img=document.createElement('img');img.src=actor.image;img.alt=actor.name;const name=document.createElement('strong');name.textContent=actor.name;const role=document.createElement('small');role.textContent=actor.title;button.append(img,name,role);button.addEventListener('click',()=>useConcept(actor.id).catch(()=>toast('Konsept açılamadı.',true)));host.append(button);}
+}
+$('sample-grid').before(gallery);$('world-hook').textContent=WORLD.hook;$('world-loop').textContent=WORLD.loop;$('world-quest').textContent=WORLD.quest;$('world-twist').textContent=WORLD.twist;
+demo=createTestScene({canvas:$('demo-canvas'),settings:()=>animator.settings(),drawActor:(target,clip,index)=>animator.drawFrame(target,clip,index),onStart:()=>animator.pause(),toast});
+$('world-nav').addEventListener('click',()=>{$('world-dialog').showModal();demo.open();});$('world-dialog').addEventListener('close',()=>demo.pause());
 await useConcept();connection();
 try{db=await openDb();await updateCount();}catch{toast('Bu tarayıcıda yerel kayıt kapalı. Karakterlerini PNG olarak indirebilirsin.',true);}

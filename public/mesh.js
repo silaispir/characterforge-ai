@@ -12,15 +12,22 @@ function bone(a,b,c,d){const x=b.x-a.x,y=b.y-a.y,u=d.x-c.x,v=d.y-c.y,len=x*x+y*y
 function apply(m,p){return {x:m[0]*p.x+m[2]*p.y+m[4],y:m[1]*p.x+m[3]*p.y+m[5]};}
 export function skinWeights(x,y,rig){
   const legs=smooth(rig.hip-.035,rig.hip+.1,y)*smooth(.08,.3,x)*(1-smooth(.7,.92,x)),head=(1-smooth(rig.head-.025,rig.head+.065,y))*(1-legs),upper=Math.max(0,1-legs-head);
-  const leftArm=upper*(1-smooth(rig.arms-.03,rig.arms+.15,x)),rightArm=upper*smooth(1-rig.arms-.15,1-rig.arms+.03,x);
+  const armHeight=1-smooth(rig.hip-.02,rig.hip+.18,y);
+  const leftArm=upper*armHeight*(1-smooth(rig.arms-.03,rig.arms+.15,x)),rightArm=upper*armHeight*smooth(1-rig.arms-.15,1-rig.arms+.03,x);
   const lowerArm=smooth(rig.head+(rig.hip-rig.head)*.38,rig.head+(rig.hip-rig.head)*.68,y);
-  const right=smooth(.45,.55,x),shin=smooth((1+rig.hip)/2-.06,(1+rig.hip)/2+.06,y);
+  const split=mix(.065,.008,smooth(rig.hip+.04,rig.hip+.18,y));
+  const right=smooth(.5-split,.5+split,x),shin=smooth((1+rig.hip)/2-.09,(1+rig.hip)/2+.09,y);
   return [head,Math.max(0,upper-leftArm-rightArm),leftArm*(1-lowerArm),leftArm*lowerArm,rightArm*(1-lowerArm),rightArm*lowerArm,legs*(1-right)*(1-shin),legs*(1-right)*shin,legs*right*(1-shin),legs*right*shin];
 }
-export function poseMatrices(clip,phase,amount,rig){
+export function walkFoot(side,phase,amount,stride=0.9){
+  const p=phase+(side?0.5:0),s=Math.sin(p*Math.PI*2),c=Math.cos(p*Math.PI*2),a=amount*stride;
+  // Both feet travel continuously: swing clearance and a smaller toe-off arc.
+  return {x:.055*c*a,lift:(.14*Math.max(0,s)**2+.018*Math.max(0,-s)**2)*a};
+}
+export function poseMatrices(clip,phase,amount,rig,stride=0.9){
   const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;
   const center={x:.5,y:rig.hip};let rootX=.0015*s*a,rootY=.003*(1-c)*a,lean=.008*s*a,arm=.018*s*a,lift=0,crouch=0;
-  if(clip==='walk'){rootY=.004*(1-Math.cos(t*Math.PI*4))*a;lean=.012*s*a;arm=.12*s*a;}
+  if(clip==='walk'){rootY=.009*(1-Math.cos(t*Math.PI*4))*a;lean=.018*s*a;arm=.28*s*a;}
   if(clip==='jump'){
     const ease=x=>x*x*(3-2*x);
     rootX=0;lean=0;
@@ -43,9 +50,11 @@ export function poseMatrices(clip,phase,amount,rig){
   }
   for(const side of [0,1]){
     const hip={x:side?.63:.37,y:rig.hip},knee={x:hip.x,y:(1+rig.hip)/2},foot={x:hip.x,y:1},h=apply(body,hip);
-    const swing=clip==='walk'?Math.max(0,side?-s:s)**2:0;
-    const target={x:foot.x+(clip==='walk'?.012*s*a:0),y:1-.035*swing*a-lift};
-    const ik=solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1);
+    const step=clip==='walk'?walkFoot(side,t,a,stride):{x:0,lift:0};
+    const target={x:foot.x+step.x,y:1-step.lift-lift};
+    // In a front view the bent knee projects toward the camera, shortening the
+    // painted leg. A large lateral IK bend would stretch neighbouring textures.
+    const ik=clip==='walk'?{joint:{x:mix(h.x,target.x,.5),y:mix(h.y,target.y,.5)},end:target}:solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1);
     matrices.push(bone(hip,knee,h,ik.joint),bone(knee,foot,ik.joint,ik.end));feet.push(ik.end);
   }
   return {matrices,feet};
@@ -74,7 +83,7 @@ export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=fa
   if(r.image!==image){gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);r.image=image;r.key=null;}
   const key=JSON.stringify([bounds,rig]);
   if(r.key!==key){r.key=key;r.vertices=[];const coords=[];for(let y=0;y<=r.rows;y++)for(let x=0;x<=r.cols;x++){const u=x/r.cols,v=y/r.rows;r.vertices.push({x:u,y:v,w:skinWeights(u,v,rig)});coords.push((bounds.x+u*bounds.width)/image.width,(bounds.y+v*bounds.height)/image.height);}gl.bindBuffer(gl.ARRAY_BUFFER,r.uv);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(coords),gl.STATIC_DRAW);}
-  const pose=poseMatrices(clip,phase,settings.amount,rig),scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
+  const pose=poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9),scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
   const points=r.vertices.map(p=>deformPoint(p.x,p.y,p.w,pose.matrices)),positions=new Float32Array(points.length*2);
   points.forEach((p,i)=>{let x=size*.5+(p.x-.5)*w;const y=size*.84+(p.y-1)*h;if(flip)x=size-x;positions[i*2]=x/size*2-1;positions[i*2+1]=1-y/size*2;});
   if(r.canvas.width!==size){r.canvas.width=r.canvas.height=size;gl.viewport(0,0,size,size);}

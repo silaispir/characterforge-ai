@@ -2,6 +2,8 @@
 
 Unity için AI destekli, yerel çalışan 2D karakter atölyesi. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
+**v0.6:** Ay Kırığı örnek evreni, dört hazır karakter, WASD ile hareket ve anı toplama testi, serbest adım döngüsü. [Hikâye ve karakterler](STORY.md).
+
 **v0.5:** Ayrıntılı hazır Luna konsepti, kesintisiz ağ animasyonu, ayak hedefleme, gerçek sprite sheet içe aktarma ve 512 piksel animasyon çıktısı. Yeni kurulum DreamShaper 8 profilini kullanır. [Animasyon, kalite ve mevcut sınırlar](ANIMATION.md).
 
 ## Başlat
@@ -88,7 +90,7 @@ npm test
 
 Testler: betimleme doğrulama, PNG boyutu, ZIP CRC/binary bütünlüğü, Unity metadata, HTTP istek işleyicisi, çapraz kaynak istek engeli ve API anahtarı eksikliği. Üretim/düzenleme bağlantısı sahte servis yanıtlarıyla test edilir; gerçek API üretimi test sırasında çağrılmaz. HTTP testleri ağ soketi açmadan gerçek istek işleyicisini çalıştırır.
 
-Yirmi iki Node testi ve altı Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
+Yirmi altı Node testi ve altı Python testi bulunur. Python testlerini `python -m unittest discover -s tests -p "test_*.py"` ile çalıştırabilirsin (Pillow gerekir). Bunlar alfa sınırı ve ayna/kırpma geometrisini, tasarım kodu ve üretim sınırlarını, metin bütçesini ve ücretli servise otomatik geçilmediğini de kontrol eder. Tarayıcıda atölye açılışı, karakter kaydı, koleksiyon ve PNG/ZIP indirme kontrolleri yapıldı. Tarayıcıdan indirilen ZIP ayrıca Python ile açılarak CRC, PNG alfa kanalı ve Unity ayarları doğrulandı. Gerçek yerel metinden görsel üretimi ve referansla düzenleme GTX 1650 üzerinde çalıştırıldı. Çıktı 512×512 RGBA olarak doğrulandı; şeffaflık içeren AI görseliyle Unity ZIP paketi de kontrol edildi. Model bazen yüz bozuklukları, istenmeyen yazılar veya karaktere bağlı süslemeler üretebilir; taslakları oyuna eklemeden önce incele. Unity Editor bu bilgisayarda bulunamadığı için Editor içindeki test bekliyor.
 
 ## Mimari
 

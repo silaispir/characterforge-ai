@@ -39,7 +39,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       const url = new URL(req.url, `http://${req.headers.host}`);
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.5.0', busy: generating,
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.6.0', busy: generating,
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel } }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {

@@ -1,15 +1,15 @@
-# Animasyon — v0.5
+# Animasyon — v0.6
 
 ## Kesintisiz ağ animasyonu
 
-Tek görsel artık dikdörtgenlere kesilmez. Görsel, ortak köşelerden oluşan 24×40 hücreli bir doku ağına bağlanır. Baş, gövde, kol ve bacak etkileri sürekli ağırlıklarla harmanlanır. Bacaklar iki kemikli IK ile ayak hedeflerine uzanır; yürümedeki basan ayak yerde kalır. Zıplamada çömelme, yükselme ve iniş ayrı aşamalardır. Hareketler tarayıcıda WebGL ile çizilir; internet veya AI çağrısı yapılmaz.
+Tek görsel artık dikdörtgenlere kesilmez. Görsel, ortak köşelerden oluşan 24×40 hücreli bir doku ağına bağlanır. Baş, gövde, kol ve bacak etkileri sürekli ağırlıklarla harmanlanır. Yürümede ayaklar kaldırma, taşıma ve parmak ucundan itiş yaylarını izler; döngü boyunca zemine sabitlenmez. Önden görünümde diz bükülmesi perspektif kısalmasıyla yansıtılır. Diğer hareketlerde iki kemikli IK kullanılır. Zıplamada çömelme, yükselme ve iniş ayrı aşamalardır. Hareketler tarayıcıda WebGL ile çizilir; internet veya AI çağrısı yapılmaz.
 
 Bu yöntem çizimde olmayan yeni yüzleri ve yan pozları oluşturmaz. Önden, nötr ve uzuvları belirgin karakterler için küçük hareketlere uygundur. Pelerin ve saç gibi bitişik çizilmiş parçalar uzuvlarla birlikte esneyebilir. Anatomik eklemler otomatik tanınmaz. Hareket miktarını düşürmek ve etki bölgelerini ayarlamak gerekebilir. Büyük hareket miktarlarında veya yanlış eklem ayarında ağ katlanabilir; çıktıyı incele. WebGL yoksa ağ çıktısı alınmaz; sprite sheet modu kullanılabilir.
 
 1. **Karaktere hayat ver** panelinde Idle / Walk / Jump seç.
 2. **Ağı göster** ile yapıyı incele. **Deformasyon ve eklem ayarı** bölümünden baş, kalça ve kol etkilerini ayarla.
 3. Oynat veya kare kaydırıcısını kullan. 4 / 6 / 8 / 12 / 16 kare ve 8 / 12 / 16 FPS seçilebilir. Klip süresi kare sayısı / FPS’dir.
-4. Çıktı kareleri 128 / 256 / 512 piksel olabilir. 512 pikselde atlas sınırı nedeniyle en fazla 8 kare desteklenir. Hazır konsept 512 piksel, 8 kare ve %45 hareketle açılır.
+4. Çıktı kareleri 128 / 256 / 512 piksel olabilir. 512 pikselde atlas sınırı nedeniyle en fazla 8 kare desteklenir. Hazır konseptler 512 piksel, 8 kare, %65 hareket ve %90 adım büyüklüğüyle açılır. Adım büyüklüğü yürüme döngüsünü etkiler.
 
 Tüm ağ kareleri aynı çerçeveyi korur; kaynak görselin tabanı normalize `(0.5, 0.16)` konumundadır. Statik sprite’ın kırpma ve pivot ayarları animasyona uygulanmaz. PPU ve yatay çevirme ortaktır. Ayarlar karakteri kaydedince korunur.
 
@@ -43,12 +43,14 @@ Fizik, oyuncu denetleyicisi veya Unity kemik rig varlığı eklenmez. Zıplaman�
 
 ## Görsel kaynak ve kalite
 
-Luna konsepti bu sohbetin görsel üretimiyle oluşturulmuştur; yerel Stable Diffusion/DreamShaper çıktısı değildir. Uygulama bunu **Hazır konsept · AI çizimi** olarak etiketler. Yerel motorun yeni betimlemelerde aynı kalitede sonuç vereceği garanti edilmez. Yeni kurulum DreamShaper 8 profilini indirir; mevcut temel SD 1.5 kurulumunda `npm run setup:local` ile yükseltilir. Kurulum tamamlanana kadar eski model kullanılabilir.
+Luna, Sera, Aras ve Veyra konseptleri sohbet içindeki görsel üretimiyle oluşturulmuştur; yerel Stable Diffusion/DreamShaper çıktısı değildir. Uygulama bunu **Hazır konsept · AI çizimi** olarak etiketler. Yerel motorun yeni betimlemelerde aynı kalitede sonuç vereceği garanti edilmez. Yeni kurulum DreamShaper 8 profilini indirir; mevcut temel SD 1.5 kurulumunda `npm run setup:local` ile yükseltilir. Kurulum tamamlanana kadar eski model kullanılabilir.
 
 Bu geliştirme oturumunda Hugging Face indirmesi ağda kesildi; ek ağ izni kapalı olduğundan yeni ağırlıklar indirilemedi. Bu bilgisayarda DreamShaper üretimi henüz doğrulanmadı. Hazır konsept ve WebGL animasyonu model indirmeden çalışır.
 
 ## Kontroller
 
-Node testleri ağırlıkların toplamını/sürekliliğini, sıfır harekette kaynak koordinatlarını, IK uzunluklarını, basan ayak hedefini, döngü kapanışını, varsayılan hareket miktarında ağ üçgenlerini, sheet koordinatlarını ve ZIP doğrulamasını kapsar. Unity Editor bu bilgisayarda yok; C# derlemesi ve oyun içi prefab davranışı hedef projede denenmelidir.
+Node testleri ağırlıkların toplamını/sürekliliğini, sıfır harekette kaynak koordinatlarını, IK uzunluklarını, serbest ayak yolunu ve adım yüksekliğini, döngü kapanışını, varsayılan hareket miktarında ağ üçgenlerini, sheet koordinatlarını ve ZIP doğrulamasını kapsar. Unity Editor bu bilgisayarda yok; C# derlemesi ve oyun içi prefab davranışı hedef projede denenmelidir.
 
 Referanslar: [DreamShaper 8 model kartı](https://huggingface.co/Lykon/dreamshaper-8), [Unity animasyon eğrileri](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/AnimationUtility.SetObjectReferenceCurve.html).
+
+Ay Kırığı hikâyesi ve oynanabilir hareket testi için [STORY.md](STORY.md) dosyasına bak.
