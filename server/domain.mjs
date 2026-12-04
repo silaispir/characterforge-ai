@@ -1,6 +1,6 @@
 export const STYLES = { pixel: 'crisp pixel art with a small deliberate color palette and hard pixel edges', painted: 'hand-painted stylized 2D game art with clean readable forms', ink: 'hand-drawn ink outlines and flat cel-shaded colors' };
 export const VIEWS = { front: 'front view, looking at the viewer', side: 'side view, facing right', threequarter: 'three-quarter view, facing slightly right' };
-export class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+export class HttpError extends Error { constructor(status, message, diagnostics) { super(message); this.status = status;if(diagnostics)this.diagnostics=diagnostics; } }
 export function validateBrief(input) {
   if (!input || typeof input !== 'object') throw new HttpError(400, 'Geçersiz karakter bilgisi.');
   const name = typeof input.name === 'string' ? input.name.trim() : '';

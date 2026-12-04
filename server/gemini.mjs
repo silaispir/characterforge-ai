@@ -1,4 +1,5 @@
 import {HttpError,STYLES,VIEWS,decodePng} from './domain.mjs';
+import {geminiFailure} from './gemini-diagnostics.mjs';
 
 export const DEFAULT_GEMINI_IMAGE_MODEL='gemini-nano-banana-2.1';
 export function userGeminiKey(value){
@@ -53,8 +54,7 @@ export async function geminiContent({apiKey,model,parts,generationConfig,fetchIm
     });
   }catch(error){throw new HttpError(error.name==='TimeoutError'?504:502,error.name==='TimeoutError'?'Gemini isteği zaman aşımına uğradı. Yeniden denemeden önce kullanımını kontrol et.':'Gemini servisine bağlanılamadı.');}
   if(!response.ok){
-    const messages={400:'Gemini isteği kabul etmedi. Model ve istek ayarlarını kontrol et.',401:'Gemini API anahtarı geçersiz.',403:'Gemini anahtarının bu modele erişimi yok. Proje ve model erişimini kontrol et.',404:'Seçilen Gemini modeli bulunamadı.',429:'Gemini kotası veya istek sınırı doldu. Google AI Studio kullanım ekranını kontrol et.'};
-    throw new HttpError(response.status===429?429:502,messages[response.status]||'Gemini servisi şu anda isteği tamamlayamadı.');
+    throw await geminiFailure(response,model);
   }
   let data;try{data=await response.json();}catch{throw new HttpError(502,'Gemini geçerli bir yanıt döndürmedi.');}
   if(data.promptFeedback?.blockReason)throw new HttpError(422,'Gemini bu isteği içerik filtresi nedeniyle işlemedi.');

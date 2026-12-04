@@ -2,6 +2,8 @@
 
 Oyun hikâyesi veya referanstan karakter kadrosu, PNG ve animasyon varlıkları hazırlayan Unity odaklı bir üretim stüdyosu. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
+**v0.13:** Hazır animasyonları otomatik oynatma, mevcut PNG üzerinden doğrudan AI hareket üretimi, tek karakterlik eksik klip üretimi, güvenli Gemini bağlantı/kota tanısı ve indirilebilir test raporu. [Animasyon hattı ve doğrulama sınırları](ANIMATION-PIPELINE.md).
+
 **v0.12:** Karakter başına ayrı çalışma alanı, PNG/sheet içe aktarımı, kare hizalama ve sıralama, klip başına FPS, sürüm geçmişi, tek karakter/klip AI düzenleme ve Unity aktarımı. [Çalışma alanları](WORKSPACES.md).
 
 **v0.11:** Vercel yayın desteği, sunucuda Sharp ile PNG/şeffaflık ve 8 kare ayırma, büyük görsel yanıtlarını akışla iletme, tarayıcıda Unity ZIP hazırlama, Luna–Aras örnek senaryosu. [Yayın notları](VERCEL.md).

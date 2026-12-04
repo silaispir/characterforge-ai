@@ -8,6 +8,7 @@ import { localStatus, runLocal, readLatestLocal } from './local-ai.mjs';
 import { validateAnimation, animationFiles } from './animation.mjs';
 import {characterSetFiles} from './character-set.mjs';
 import {generateGeminiImages,userGeminiKey,DEFAULT_GEMINI_IMAGE_MODEL} from './gemini.mjs';
+import {inspectGeminiKey} from './gemini-diagnostics.mjs';
 import {processCloudImages,assetProcessingReady} from './asset-processing.mjs';
 import {validateProjectRequest,validateProjectPlan,planProject,generateProjectSheet,projectFiles} from './project.mjs';
 
@@ -56,10 +57,11 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       if(req.cloudMode?!origin:!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host||''))throw new HttpError(403,'Bu sunucu adresi kabul edilmiyor.');
       if (req.headers.origin && req.headers.origin !== origin) throw new HttpError(403, 'Bu kaynaktan istek kabul edilmiyor.');
       const url = new URL(req.url, `http://${req.headers.host}`);
-      if(req.cloudMode&&!['/api/status','/api/project-plan','/api/project-sheet','/api/generate'].includes(url.pathname))throw new HttpError(404,'Bu işlem yerel atölyede kullanılabilir. Web sürümünde proje atölyesini kullan.');
+      if(req.cloudMode&&!['/api/status','/api/project-plan','/api/project-sheet','/api/generate','/api/gemini/check'].includes(url.pathname))throw new HttpError(404,'Bu işlem yerel atölyede kullanılabilir. Web sürümünde proje atölyesini kullan.');
+      if(req.method==='POST'&&url.pathname==='/api/gemini/check'){await body(req,1024);const key=userGeminiKey(req.headers['x-gemini-api-key']);return json(res,200,await inspectGeminiKey({apiKey:key,model:geminiImageModel,fetchImpl}));}
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.12.0', busy: generating,deployment:req.cloudMode?'vercel':'local',
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.13.0', busy: generating,deployment:req.cloudMode?'vercel':'local',
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel },gemini:{available:true,configured:false,requiresUserKey:true,model:geminiImageModel,planModel:geminiPlanModel,processingReady:await cloudReady(),paid:true,billing:'user-owned-key'} }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {
@@ -89,7 +91,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
             const result=await cloudProcessor({views,production:input.production===true,model:geminiImageModel});decodePng(result.image);
             return json(res,200,{...result,model:geminiImageModel,provider:'gemini',source:'ai',createdAt:new Date().toISOString(),billing:{provider:'Google',account:'user-owned-key',imageRequests:count}});
           }catch(error){
-            throw new HttpError(error.status||502,(error.status?error.message:'Gemini üretimi tamamlanamadı.')+` ${completed} görsel yanıtı alındı. Gönderilen istekler ücretlenmiş olabilir; yeniden denemeden önce Google kullanımını kontrol et.`);
+            throw new HttpError(error.status||502,(error.status?error.message:'Gemini üretimi tamamlanamadı.')+` ${completed} görsel yanıtı alındı. Gönderilen istekler ücretlenmiş olabilir; yeniden denemeden önce Google kullanımını kontrol et.`,error.diagnostics);
           }finally{generating=false;}
         }
         if (!apiKey) throw new HttpError(503, 'AI bağlantısı kurulmamış. .env dosyasına OPENAI_API_KEY ekleyip uygulamayı yeniden başlat. Örnekler ve PNG içe aktarma çalışır.');
@@ -133,7 +135,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
         if(!(await cloudReady()))throw new HttpError(503,'Görsel işleme bileşeni gerekli. npm run setup:images. Ücretli istek gönderilmedi.');
         generating=true;
         try{const image=await generateProjectSheet({character,animation,reference:input.reference,style:input.style,view:input.view,resolution:input.resolution,model:geminiImageModel,apiKey:key,fetchImpl});const result=await cloudProcessor({mode:'sheet',image});return json(res,200,{...result,id:animation.id,model:geminiImageModel,billing:{account:'user-owned-key',imageRequests:1}});}
-        catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Animasyon üretilemedi.')+' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.');}finally{generating=false;}
+        catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Animasyon üretilemedi.')+' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.',error.diagnostics);}finally{generating=false;}
       }
       if(req.method==='POST'&&url.pathname==='/api/export-project'){
         const archive=createZip(projectFiles(await body(req,192*1024*1024),projectImporter));res.writeHead(200,{...headers,'Content-Type':'application/zip','Content-Disposition':'attachment; filename="characterforge-project-unity.zip"'});return res.end(archive);
@@ -175,7 +177,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       res.writeHead(200, { ...headers, 'Content-Type': mime[extname(file)] || 'application/octet-stream' });
       return res.end(req.method === 'HEAD' ? undefined : bytes);
     } catch (error) {
-      if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : error.name === 'TimeoutError' ? 'Üretim zaman aşımına uğradı. Geçmişini kontrol etmeden yeniden üretme; servis isteği işlemiş olabilir.' : 'İşlem tamamlanamadı. Lütfen tekrar dene.' });
+      if (!res.headersSent) json(res, error.status || 500, { ...(error.diagnostics?{diagnostics:error.diagnostics}:{}),error: error.status ? error.message : error.name === 'TimeoutError' ? 'Üretim zaman aşımına uğradı. Geçmişini kontrol etmeden yeniden üretme; servis isteği işlemiş olabilir.' : 'İşlem tamamlanamadı. Lütfen tekrar dene.' });
       else res.end();
     }
   });

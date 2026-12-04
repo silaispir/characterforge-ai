@@ -1,8 +1,9 @@
+import {preferredAnimation,clipQuality} from './production.js';
 import {readProject,writeProject,withProjectLock,projectChannel,announceProject} from './project-store.js';
 import {clipFps,timelineFrame,reorderFrames,updateCharacterMetadata,characterProject,previewSource,unresolvedAttempts} from './character-editor-core.js';
 import {exportBrowserProject} from './project-export.js';
 const $=id=>document.getElementById(id),params=new URLSearchParams(location.search),projectId=params.get('project'),characterId=params.get('character');
-let project,character,result,selected='source',draft=[],images=[],playing=true,frame=0,started=performance.now(),busy=false,dirty=false,loadToken=0,key='',raf;
+let project,character,result,selected=null,draft=[],images=[],playing=true,frame=0,started=performance.now(),busy=false,dirty=false,loadToken=0,key='',raf;
 const status=text=>$('editor-status').textContent=text;
 function error(text){$('editor-error').textContent=text||'';$('editor-error').hidden=!text;}
 function node(tag,text){const el=document.createElement(tag);if(text!=null)el.textContent=text;return el;}
@@ -14,10 +15,10 @@ function clip(){return result?.clips.find(c=>c.id===selected);}
 function animation(){return character?.animations.find(a=>a.id===selected);}
 function controls(){
   for(const el of document.querySelectorAll('input,textarea,select,button'))el.disabled=busy;
-  const hasClip=Boolean(clip());for(const id of ['step-back','step-forward','frame-scrub','frame-x','frame-y','move-frame-left','move-frame-right','apply-frames','reset-frames','download-sheet','download-frame','onion-skin'])$(id).disabled=busy||!hasClip;
+  const hasClip=Boolean(clip());$('play-pause').disabled=busy||!hasClip;$('play-pause').textContent=hasClip?(playing?'Duraklat':'Oynat'):'Statik görsel';for(const id of ['step-back','step-forward','frame-scrub','frame-x','frame-y','move-frame-left','move-frame-right','apply-frames','reset-frames','download-sheet','download-frame','onion-skin'])$(id).disabled=busy||!hasClip;
   for(const id of ['clip-loop','clip-prompt','save-animation'])$(id).disabled=busy||!animation();
   $('clip-fps').disabled=busy||!hasClip;$('download-character').disabled=busy||!result?.image;
-  $('generate-clip').disabled=busy||!animation()||!result?.image;$('import-sheet').disabled=busy||!animation()||!result?.image;
+  $('generate-clip').disabled=busy||!animation()||!previewSource(project,character).image;$('import-sheet').disabled=busy||!animation()||!result?.image;
   $('download-unity').disabled=busy||!result?.image||character.animations.some(a=>!result.clips.some(c=>c.id===a.id));
   $('restore-version').disabled=busy||!$('character-history').value;
 }
@@ -30,7 +31,7 @@ async function refresh(){
   for(const c of project.plan.characters){const link=node('a'),source=previewSource(project,c);link.href='/character.html?project='+encodeURIComponent(projectId)+'&character='+encodeURIComponent(c.id);if(c.id===characterId)link.setAttribute('aria-current','page');if(source.image){const img=node('img');img.src=source.image;img.alt='';link.append(img);}const info=node('span',c.name);info.append(node('small',source.generated?'Karakter hazır':'Üretim bekliyor'));link.append(info);$('character-nav').append(link);}
   $('clip-select').replaceChildren();const identity=node('option','Kimlik çizimi / referans');identity.value='source';$('clip-select').append(identity);
   for(const a of character.animations){const option=node('option',a.name+(result.clips.some(c=>c.id===a.id)?' · hazır':' · üretilmedi'));option.value=a.id;$('clip-select').append(option);}
-  if(selected!=='source'&&!animation())selected='source';$('clip-select').value=selected;
+  if(selected===null)selected=preferredAnimation(result);else if(selected!=='source'&&!animation())selected='source';$('clip-select').value=selected;
   $('character-history').replaceChildren();const empty=node('option','Sürüm seç');empty.value='';$('character-history').append(empty);for(const [i,version] of (result.history||[]).entries()){const option=node('option',new Date(version.at).toLocaleString('tr-TR')+' · '+version.reason);option.value=String(i);$('character-history').append(option);}
   const uncertain=unresolvedAttempts(project).some(a=>a.id.startsWith(characterId+':'));$('editor-retry-wrap').hidden=!uncertain;
   dirty=false;await loadSelection();controls();
@@ -70,7 +71,7 @@ async function sheet(frames){const imgs=await Promise.all(frames.map(loadImage))
 async function importPng(file){if(!file||file.type!=='image/png'||file.size>8*1024*1024)throw Error('En fazla 8 MB PNG seç.');const data=await blobData(file),img=await loadImage(data);if(Math.max(img.width,img.height)>4096||!img.width)throw Error('PNG en fazla 4096 piksel olabilir.');return {data,img};}
 for(const tab of ['identity','animation','ai'])$('tab-'+tab).addEventListener('click',()=>{for(const name of ['identity','animation','ai']){$('tab-'+name).setAttribute('aria-selected',String(tab===name));$('panel-'+name).hidden=tab!==name;}});
 for(const id of ['character-name','character-role','character-description','clip-prompt','clip-loop','clip-fps'])$(id).addEventListener('input',()=>{dirty=true;});
-$('clip-select').addEventListener('change',()=>{if(dirty){$('clip-select').value=selected;error('Önce düzenlemelerini kaydet veya Kaydedilen karelere dön düğmesini kullan.');return;}selected=$('clip-select').value;loadSelection().catch(e=>error(e.message));});
+$('clip-select').addEventListener('change',()=>{if(dirty){$('clip-select').value=selected;error('Önce düzenlemelerini kaydet veya Kaydedilen karelere dön düğmesini kullan.');return;}selected=$('clip-select').value;playing=true;loadSelection().catch(e=>error(e.message));});
 $('play-pause').addEventListener('click',()=>{playing=!playing;started=performance.now()-frame/(Number($('clip-fps').value)||8)*1000;$('play-pause').textContent=playing?'Duraklat':'Oynat';});
 $('frame-scrub').addEventListener('input',()=>selectFrame(Number($('frame-scrub').value)));
 $('step-back').addEventListener('click',()=>selectFrame(Math.max(0,frame-1)));$('step-forward').addEventListener('click',()=>selectFrame(Math.min(images.length-1,frame+1)));
@@ -90,7 +91,7 @@ $('download-frame').addEventListener('click',async()=>{try{const frames=await ba
 $('download-sheet').addEventListener('click',async()=>{try{downloadPng(await sheet(await bakeFrames()),characterId+'-'+selected+'-sheet.png');}catch(e){error(e.message);}});
 $('download-unity').addEventListener('click',async()=>{try{download(await exportBrowserProject(characterProject(project,characterId)),characterId+'-unity.zip');}catch(e){error(e.message);}});
 async function compactReference(data){if(!data||data.length<3.7*1024*1024)return data;const img=await loadImage(data);let ratio=Math.min(1,1536/Math.max(img.width,img.height));for(let i=0;i<6;i++){const c=document.createElement('canvas');c.width=Math.round(img.width*ratio);c.height=Math.round(img.height*ratio);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const png=c.toDataURL('image/png');if(png.length<3.7*1024*1024)return png;ratio*=.75;}throw Error('Referans çok büyük. Daha küçük PNG seç.');}
-async function aiRequest(path,body){if(body.reference)body.reference=await compactReference(body.reference);const encoded=JSON.stringify(body);if(new TextEncoder().encode(encoded).length>4*1024*1024)throw Error('İstek çok büyük; AI isteği gönderilmedi.');const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Gemini-Api-Key':key},body:encoded}),data=await r.json();if(!r.ok)throw Error(data.error||'AI isteği tamamlanamadı.');return data;}
+async function aiRequest(path,body){if(body.reference)body.reference=await compactReference(body.reference);const encoded=JSON.stringify(body);if(new TextEncoder().encode(encoded).length>4*1024*1024)throw Error('İstek çok büyük; AI isteği gönderilmedi.');const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Gemini-Api-Key':key},body:encoded}),data=await r.json();if(!r.ok)throw Object.assign(Error(data.error||'AI isteği tamamlanamadı.'),{diagnostics:data.diagnostics});return data;}
 async function generate(kind){
   if(busy||!project)return;key=$('editor-api-key').value.trim();if(key.length<16){error('Bu penceredeki Gemini API anahtarını gir.');return;}if(!$('editor-ai-consent').checked){error('Bir görsel isteğinin kullanım onayını işaretle.');return;}if(!$('editor-retry-wrap').hidden&&!$('editor-retry-consent').checked){error('Önceki eksik isteği kontrol edip yeniden deneme onayını işaretle.');return;}
   if(dirty){error('Önce değişikliklerini kaydet.');return;}busy=true;controls();error('');$('editor-ai-consent').checked=false;
@@ -98,9 +99,9 @@ async function generate(kind){
     const attempt={id:characterId+':'+(kind==='character'?'character':selected),status:'requested',at:new Date().toISOString()};next.attempts??=[];next.attempts.push(attempt);await writeProject(next);announceProject(projectId);status('Google görseli üretiyor. Yanıt alınana kadar bu pencereyi açık tut.');
     try{const r=next.results.find(r=>r.id===characterId),c=next.plan.characters.find(c=>c.id===characterId);
       if(kind==='character'){const source=previewSource(next,c),data=await aiRequest('/api/generate',{name:c.name,description:c.description,style:next.request.style,view:next.request.view,palette:c.palette||['#9369dc','#50d7c1','#e8bc76','#302a4c'],provider:'gemini',production:false,reference:source.image,revision:$('revision-prompt').value.trim(),billingConsent:true,approvedImageRequests:1});archive(r,'AI kimlik düzenlemesinden önce');r.image=data.image;r.model=data.model;r.source='ai';r.clips=[];selected='source';}
-      else{const a=c.animations.find(a=>a.id===selected);if(!a||!r.image)throw Error('Önce karakter çizimi ve bir klip seç.');const data=await aiRequest('/api/project-sheet',{plan:next.plan,characterId,animationId:selected,style:next.request.style,view:next.request.view,resolution:next.request.resolution,reference:r.image,billingConsent:true,approvedImageRequests:1});const index=r.clips.findIndex(c=>c.id===selected);if(index>=0)r.clips[index]=data;else r.clips.push(data);}
+      else{const a=c.animations.find(a=>a.id===selected);if(!a)throw Error('Bir klip seç.');if(!r.image){const source=previewSource(next,c);if(!source.image)throw Error('Önce karakter PNG veya referans yükle.');r.image=source.image;r.source='reference';await writeProject(next);}const data=await aiRequest('/api/project-sheet',{plan:next.plan,characterId,animationId:selected,style:next.request.style,view:next.request.view,resolution:next.request.resolution,reference:r.image,billingConsent:true,approvedImageRequests:1});data.qualityCheck=clipQuality(data);const index=r.clips.findIndex(c=>c.id===selected);if(index>=0)r.clips[index]=data;else r.clips.push(data);playing=true;started=performance.now();}
       attempt.status='complete';await writeProject(next);announceProject(projectId);
-    }catch(e){attempt.status='failed';attempt.error=e.message;await writeProject(next);announceProject(projectId);throw e;}
+    }catch(e){attempt.status='failed';attempt.error=e.message;if(e.diagnostics)attempt.diagnostics=e.diagnostics;await writeProject(next);announceProject(projectId);throw e;}
   });await refresh();status('Varlık kaydedildi. Animasyonu ve anatomiyi görsel olarak incele.');}
   catch(e){error(e.message+' Otomatik tekrar yapılmadı.');await refresh().catch(()=>{});}finally{busy=false;controls();}
 }
