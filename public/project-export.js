@@ -1,3 +1,4 @@
+import {clipFps} from './character-editor-core.js';
 // Portable ZIP + Unity package. Images stay in the user's browser, even on Vercel.
 const utf8=new TextEncoder(),table=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
 const crc32=bytes=>{let c=0xffffffff;for(const b of bytes)c=table[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0;};
@@ -35,7 +36,7 @@ export function browserProjectFiles(project,editor){
       const sheet=add(`${folder}/Sheets/${a.id}.png`,clip.sheet);let dimensions;
       const frames=clip.frames.map((frame,index)=>{const path=`Animations/${a.id}/Frame_${String(index).padStart(3,'0')}.png`,p=add(`${folder}/${path}`,frame);if(!dimensions)dimensions=[p.width,p.height];if(p.width!==dimensions[0]||p.height!==dimensions[1])throw Error('Kare boyutları uyuşmuyor.');return path;});
       if(sheet.width!==dimensions[0]*4||sheet.height!==dimensions[1]*2)throw Error('Animasyon ızgarası uyuşmuyor.');
-      meta.clips.push({id:a.id,name:a.name,loop:a.loop,frames,trigger:'Play_'+a.id.replace(/-/g,'_')});
+      meta.clips.push({id:a.id,name:a.name,loop:a.loop,fps:clipFps(clip),frames,trigger:'Play_'+a.id.replace(/-/g,'_')});
     }
     files[`${folder}/project-character.json`]=JSON.stringify(meta,null,2);manifest.characters.push({id:c.id,name:c.name,role:c.role,description:c.description,palette:c.palette,metadata:`${c.id}/project-character.json`});
   }

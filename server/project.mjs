@@ -1,5 +1,6 @@
 import {HttpError,STYLES,decodePng,slugify} from './domain.mjs';
 import {geminiContent,geminiRaster} from './gemini.mjs';
+import {clipFps} from '../public/character-editor-core.js';
 const idPattern=/^[a-z][a-z0-9-]{0,39}$/;
 function text(value,max,label){if(typeof value!=='string'||!value.trim()||value.length>max)throw new HttpError(400,`${label} geçersiz.`);return value.trim();}
 export function validateProjectRequest(input){
@@ -70,7 +71,7 @@ export function projectFiles(input,editor){
       const sheet=add(`${folder}/Sheets/${a.id}.png`,clip.sheet);let dimensions;
       const frames=clip.frames.map((f,k)=>{const path=`Animations/${a.id}/Frame_${String(k).padStart(3,'0')}.png`,png=add(`${folder}/${path}`,f);if(!dimensions)dimensions=[png.width,png.height];if(png.width!==dimensions[0]||png.height!==dimensions[1])throw new HttpError(400,'Animasyon kare boyutları uyuşmuyor.');return path;});
       if(sheet.width!==dimensions[0]*4||sheet.height!==dimensions[1]*2)throw new HttpError(400,'Animasyon sheet ızgarası uyuşmuyor.');
-      meta.clips.push({id:a.id,name:a.name,loop:a.loop,frames,trigger:'Play_'+a.id.replace(/-/g,'_')});
+      meta.clips.push({id:a.id,name:a.name,loop:a.loop,fps:clipFps(clip),frames,trigger:'Play_'+a.id.replace(/-/g,'_')});
     }
     files[`${folder}/project-character.json`]=JSON.stringify(meta,null,2);manifest.characters.push({id:c.id,name:c.name,role:c.role,description:c.description,palette:c.palette,metadata:`${c.id}/project-character.json`});
   }

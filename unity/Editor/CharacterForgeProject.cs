@@ -8,7 +8,7 @@ using UnityEngine;
 // Individual sprites work without an atlas slicing or 2D animation package.
 public sealed class CharacterForgeProject : AssetPostprocessor
 {
-    [Serializable] private sealed class Clip { public string id,name,trigger; public bool loop; public string[] frames; }
+    [Serializable] private sealed class Clip { public string id,name,trigger; public bool loop; public int fps; public string[] frames; }
     [Serializable] private sealed class Settings { public int schemaVersion,pixelsPerUnit,fps; public string name,style; public float pivotX,pivotY; public Clip[] clips; }
     private void OnPreprocessTexture()
     {
@@ -36,8 +36,8 @@ public sealed class CharacterForgeProject : AssetPostprocessor
         for(int i=0;i<s.clips.Length;i++){
             var item=s.clips[i];if(item.frames==null||item.frames.Length<2)throw new InvalidDataException("Frames missing");
             var sprites=item.frames.Select(frame=>{var path=folder+"/"+frame;AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceUpdate);var sprite=AssetDatabase.LoadAssetAtPath<Sprite>(path);if(sprite==null)throw new InvalidDataException("Sprite missing: "+path);return sprite;}).ToArray();
-            if(i==idle)first=sprites[0];var clip=new AnimationClip{name=item.name,frameRate=s.fps};var keys=new ObjectReferenceKeyframe[sprites.Length+1];
-            for(int k=0;k<sprites.Length;k++)keys[k]=new ObjectReferenceKeyframe{time=(float)k/s.fps,value=sprites[k]};keys[sprites.Length]=new ObjectReferenceKeyframe{time=(float)sprites.Length/s.fps,value=item.loop?sprites[0]:sprites[sprites.Length-1]};
+            int fps=Mathf.Clamp(item.fps>0?item.fps:s.fps,1,24);if(i==idle)first=sprites[0];var clip=new AnimationClip{name=item.name,frameRate=fps};var keys=new ObjectReferenceKeyframe[sprites.Length+1];
+            for(int k=0;k<sprites.Length;k++)keys[k]=new ObjectReferenceKeyframe{time=(float)k/fps,value=sprites[k]};keys[sprites.Length]=new ObjectReferenceKeyframe{time=(float)sprites.Length/fps,value=item.loop?sprites[0]:sprites[sprites.Length-1]};
             AnimationUtility.SetObjectReferenceCurve(clip,new EditorCurveBinding{path="",type=typeof(SpriteRenderer),propertyName="m_Sprite"},keys);var cs=AnimationUtility.GetAnimationClipSettings(clip);cs.loopTime=item.loop;AnimationUtility.SetAnimationClipSettings(clip,cs);AssetDatabase.CreateAsset(clip,target+"/"+item.id+".anim");
             states[i]=machine.AddState(item.id);states[i].motion=clip;
         }

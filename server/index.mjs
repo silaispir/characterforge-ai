@@ -59,7 +59,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
       if(req.cloudMode&&!['/api/status','/api/project-plan','/api/project-sheet','/api/generate'].includes(url.pathname))throw new HttpError(404,'Bu işlem yerel atölyede kullanılabilir. Web sürümünde proje atölyesini kullan.');
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.11.0', busy: generating,deployment:req.cloudMode?'vercel':'local',
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.12.0', busy: generating,deployment:req.cloudMode?'vercel':'local',
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel },gemini:{available:true,configured:false,requiresUserKey:true,model:geminiImageModel,planModel:geminiPlanModel,processingReady:await cloudReady(),paid:true,billing:'user-owned-key'} }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {

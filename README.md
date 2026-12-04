@@ -2,6 +2,8 @@
 
 Oyun hikâyesi veya referanstan karakter kadrosu, PNG ve animasyon varlıkları hazırlayan Unity odaklı bir üretim stüdyosu. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
+**v0.12:** Karakter başına ayrı çalışma alanı, PNG/sheet içe aktarımı, kare hizalama ve sıralama, klip başına FPS, sürüm geçmişi, tek karakter/klip AI düzenleme ve Unity aktarımı. [Çalışma alanları](WORKSPACES.md).
+
 **v0.11:** Vercel yayın desteği, sunucuda Sharp ile PNG/şeffaflık ve 8 kare ayırma, büyük görsel yanıtlarını akışla iletme, tarayıcıda Unity ZIP hazırlama, Luna–Aras örnek senaryosu. [Yayın notları](VERCEL.md).
 
 **v0.10:** [Oyun projesi oluştur](http://127.0.0.1:4317/project.html): hikâye/referans → AI kadro ve hareket planı → karakter çizimleri → her klip için 8 gerçek AI pozu → tek Unity ZIP’i. Gemini çizimi her kullanıcının kendi API anahtarıyla yapılır. Ücretsiz yerel atölye korunur. [Proje akışı](PROJECT.md) · [Gemini bağlantısı](GEMINI.md).
