@@ -7,3 +7,4 @@
 #project-form-error{font-size:12px;color:#f0b4b4;padding:12px;background:#422c32;border-radius:8px}
 
 dialog{background:#1a1b23;color:#eeedf4;border:1px solid #61506e;border-radius:18px;padding:28px;max-width:560px;width:90vw}dialog::backdrop{background:#080910c9}dialog h2{margin-top:0}dialog p{line-height:1.7;font-size:13px}dialog .actions{margin-top:20px}.asset-actions a{text-decoration:none}.asset-actions button{font-size:11px}#production-live-status{padding:12px;background:#282333;border-radius:9px;color:#d8c7ea}
+.connection .check input{width:16px;flex:0 0 16px;accent-color:var(--accent);padding:0}

@@ -1,3 +1,5 @@
+import {bindGeminiCredentials} from './credential-store.js';
+import {postJson} from './api-client.js';
 import {preferredAnimation,clipQuality} from './production.js';
 import {readProject,writeProject,withProjectLock,projectChannel,announceProject} from './project-store.js';
 import {clipFps,timelineFrame,reorderFrames,updateCharacterMetadata,characterProject,previewSource,unresolvedAttempts} from './character-editor-core.js';
@@ -91,7 +93,7 @@ $('download-frame').addEventListener('click',async()=>{try{const frames=await ba
 $('download-sheet').addEventListener('click',async()=>{try{downloadPng(await sheet(await bakeFrames()),characterId+'-'+selected+'-sheet.png');}catch(e){error(e.message);}});
 $('download-unity').addEventListener('click',async()=>{try{download(await exportBrowserProject(characterProject(project,characterId)),characterId+'-unity.zip');}catch(e){error(e.message);}});
 async function compactReference(data){if(!data||data.length<3.7*1024*1024)return data;const img=await loadImage(data);let ratio=Math.min(1,1536/Math.max(img.width,img.height));for(let i=0;i<6;i++){const c=document.createElement('canvas');c.width=Math.round(img.width*ratio);c.height=Math.round(img.height*ratio);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const png=c.toDataURL('image/png');if(png.length<3.7*1024*1024)return png;ratio*=.75;}throw Error('Referans çok büyük. Daha küçük PNG seç.');}
-async function aiRequest(path,body){if(body.reference)body.reference=await compactReference(body.reference);const encoded=JSON.stringify(body);if(new TextEncoder().encode(encoded).length>4*1024*1024)throw Error('İstek çok büyük; AI isteği gönderilmedi.');const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Gemini-Api-Key':key},body:encoded}),data=await r.json();if(!r.ok)throw Object.assign(Error(data.error||'AI isteği tamamlanamadı.'),{diagnostics:data.diagnostics});return data;}
+async function aiRequest(path,body){if(body.reference)body.reference=await compactReference(body.reference);const encoded=JSON.stringify(body);if(new TextEncoder().encode(encoded).length>4*1024*1024)throw Error('İstek çok büyük; AI isteği gönderilmedi.');return postJson(path,body,{key});}
 async function generate(kind){
   if(busy||!project)return;key=$('editor-api-key').value.trim();if(key.length<16){error('Bu penceredeki Gemini API anahtarını gir.');return;}if(!$('editor-ai-consent').checked){error('Bir görsel isteğinin kullanım onayını işaretle.');return;}if(!$('editor-retry-wrap').hidden&&!$('editor-retry-consent').checked){error('Önceki eksik isteği kontrol edip yeniden deneme onayını işaretle.');return;}
   if(dirty){error('Önce değişikliklerini kaydet.');return;}busy=true;controls();error('');$('editor-ai-consent').checked=false;
@@ -106,7 +108,7 @@ async function generate(kind){
   catch(e){error(e.message+' Otomatik tekrar yapılmadı.');await refresh().catch(()=>{});}finally{busy=false;controls();}
 }
 $('generate-character').addEventListener('click',()=>generate('character'));$('generate-clip').addEventListener('click',()=>generate('clip'));
-$('forget-editor-key').addEventListener('click',()=>{key='';$('editor-api-key').value='';status('Anahtar bu pencereden silindi.');});
+bindGeminiCredentials({input:$('editor-api-key'),remember:$('editor-remember-key'),forget:$('forget-editor-key'),status:$('editor-key-storage-status'),onChange:value=>{key=value;$('editor-ai-consent').checked=false;$('editor-retry-consent').checked=false;}});
 projectChannel?.addEventListener('message',event=>{if(event.data.id!==projectId||busy)return;if(dirty){status('Proje başka pencerede güncellendi. Yerel değişikliklerini kaydetmeden önce güncel sürümü kontrol et.');return;}refresh().catch(e=>error(e.message));});
 window.addEventListener('pagehide',()=>{key='';$('editor-api-key').value='';cancelAnimationFrame(raf);projectChannel?.close();});
 window.addEventListener('beforeunload',e=>{if(busy||dirty){e.preventDefault();e.returnValue='';}});

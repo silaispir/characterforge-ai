@@ -1,3 +1,4 @@
+import {bindGeminiCredentials} from './credential-store.js';
 import { SAMPLES, createSprite } from './sprites.js';
 import { alphaBounds, placement } from './framing.js';
 import { createAnimationEditor } from './animation-editor.js';
@@ -102,8 +103,7 @@ async function connection(showResult=false){
     if(showResult)toast(gemini?'Gemini ayarları güncellendi. Üretim isteği gönderilmedi.':state.configured?'AI bağlantısı hazır.':'Sağlayıcı ayarlarını tamamla.');
   }catch{state.configured=false;connectionKnown=false;$('connection-text').textContent='Sunucuya ulaşılamıyor';$('generate-label').textContent='Bağlantıyı kontrol et';if(showResult)$('connection-result').textContent='Sunucuya ulaşılamıyor. npm start ile başlatıp tekrar dene.';}
 }
-$('gemini-user-key').addEventListener('input',()=>{geminiUserKey=$('gemini-user-key').value.trim();syncGeminiBilling(true);});
-$('gemini-forget-key').addEventListener('click',()=>{geminiUserKey='';$('gemini-user-key').value='';syncGeminiBilling(true);toast('Gemini anahtarı bu sekmeden silindi.');});
+bindGeminiCredentials({input:$('gemini-user-key'),remember:$('gemini-remember-key'),forget:$('gemini-forget-key'),status:$('gemini-key-storage-status'),onChange:value=>{geminiUserKey=value;syncGeminiBilling(true);}});
 $('production-mode').addEventListener('change',()=>syncGeminiBilling(true));
 window.addEventListener('pagehide',()=>{geminiUserKey='';$('gemini-user-key').value='';$('gemini-cost-consent').checked=false;});
 

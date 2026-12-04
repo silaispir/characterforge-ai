@@ -135,4 +135,4 @@ Sunucu çalışırken gerçek model testini yeniden yürütmek için `python scr
 
 ## Yeni proje üretim hattı
 
-Sunucuyu başlattıktan sonra `/project.html` aç. Gemini için diffusion modeli yerine yalnızca `npm run setup:images` ile hafif görsel işleme kurulumu yeterlidir. API anahtarını atölyede veya proje sayfasındaki parola alanına gir; bu sekmede tutulur. Proje sayfası AI üretim planını ve toplam görsel sayısını gösterir; açık onay olmadan çizime başlamaz. [Kullanım, kapsam ve doğrulama durumu](PROJECT.md).
+Sunucuyu başlattıktan sonra `/project.html` aç. Gemini için diffusion modeli yerine yalnızca `npm run setup:images` ile hafif görsel işleme kurulumu yeterlidir. API anahtarını atölyede veya proje sayfasındaki parola alanına gir; sayfa yenilemelerinde korunur. “Bu cihazda hatırla” seçilirse tarayıcı kapandıktan sonra da saklanır. Proje sayfası AI üretim planını ve toplam görsel sayısını gösterir; açık onay olmadan çizime başlamaz. [Kullanım, kapsam ve doğrulama durumu](PROJECT.md).

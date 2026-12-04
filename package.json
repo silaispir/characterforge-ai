@@ -1,6 +1,6 @@
 {
   "name": "characterforge-ai",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "description": "A local-first AI character studio for Unity developers",
@@ -13,7 +13,7 @@
     "dev": "node --watch --env-file-if-exists=.env server/index.mjs",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check server/index.mjs && node --check server/domain.mjs && node --check server/zip.mjs && node --check server/local-ai.mjs && node --check public/project-studio.js && node --check public/app.js && node --check public/sprites.js && node --check public/framing.js && node --check public/animation.js && node --check public/cutout.js && node --check public/mesh.js && node --check public/powers.js && node --check public/world.js && node --check public/test-scene.js && node --check public/sheet.js && node --check public/animation-editor.js && node --check server/project.mjs && node --check server/gemini.mjs && node --check server/asset-processing.mjs && node --check scripts/setup-images.mjs && node --check server/character-set.mjs && node --check server/animation.mjs && node --check scripts/setup-local.mjs && node --check api/index.mjs && node --check server/sharp-processing.mjs && node --check public/project-export.js && node --check public/project-store.js && node --check public/character-editor-core.js && node --check public/character-editor.js && node --check public/production.js && node --check server/gemini-diagnostics.mjs && node --check public/control-state.js",
+    "check": "node --check server/index.mjs && node --check server/domain.mjs && node --check server/zip.mjs && node --check server/local-ai.mjs && node --check public/project-studio.js && node --check public/app.js && node --check public/sprites.js && node --check public/framing.js && node --check public/animation.js && node --check public/cutout.js && node --check public/mesh.js && node --check public/powers.js && node --check public/world.js && node --check public/test-scene.js && node --check public/sheet.js && node --check public/animation-editor.js && node --check server/project.mjs && node --check server/gemini.mjs && node --check server/asset-processing.mjs && node --check scripts/setup-images.mjs && node --check server/character-set.mjs && node --check server/animation.mjs && node --check scripts/setup-local.mjs && node --check api/index.mjs && node --check server/sharp-processing.mjs && node --check public/project-export.js && node --check public/project-store.js && node --check public/character-editor-core.js && node --check public/character-editor.js && node --check public/production.js && node --check server/gemini-diagnostics.mjs && node --check public/control-state.js && node --check public/credential-store.js && node --check public/api-client.js",
     "build": "node scripts/build.mjs"
   },
   "dependencies": {

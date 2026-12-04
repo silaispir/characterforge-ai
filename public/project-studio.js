@@ -1,3 +1,5 @@
+import {bindGeminiCredentials} from './credential-store.js';
+import {postJson} from './api-client.js';
 import {syncCharacterControls} from './control-state.js';
 import {characterProductionPlan,runCharacterProduction,preferredAnimation,productionReport,clipQuality} from './production.js';
 import {writeProject,withProjectLock,projectChannel,announceProject,readProject} from './project-store.js';
@@ -15,7 +17,7 @@ function keyReady(){key=$('project-api-key').value.trim();if(key.length<16){$('p
 function inputSnapshot(){return {story:$('game-story').value.trim(),characterCount:Number($('character-count').value),style:$('project-style').value,view:$('project-view').value,animations:$('requested-animations').value.trim(),powers:$('requested-powers').value.trim(),resolution:$('image-resolution').value,reference,characterReferences};}
 function updateControls(){
   const locked=completedCount()>0,changed=planInputsChanged();
-  for(const input of $('project-form').querySelectorAll('input,textarea,select,button'))input.disabled=busy||(locked&&!['project-api-key','forget-project-key','check-gemini','retry-connection'].includes(input.id));
+  for(const input of $('project-form').querySelectorAll('input,textarea,select,button'))input.disabled=busy||(locked&&!['project-api-key','project-remember-key','forget-project-key','check-gemini','retry-connection'].includes(input.id));
   $('sample-scenario').hidden=Boolean(project);$('load-luna-aras').disabled=busy;
   $('new-project').disabled=busy;$('load-project').disabled=busy;$('saved-projects').disabled=busy;
   $('stop-project').disabled=!busy||!producing;$('generate-project').disabled=busy||!project||!processingReady||!remainingTasks().length||changed;
@@ -32,7 +34,7 @@ function plannedCount(){return project?.plan.characters.reduce((n,c)=>n+1+c.anim
 async function api(path,data,withKey=true){
   if(cloudDeployment&&data.reference)data={...data,reference:await requestReference(data.reference)};
   const encoded=JSON.stringify(data);if(cloudDeployment&&new TextEncoder().encode(encoded).length>4*1024*1024)throw Error('İstek çok büyük. Referans görseli küçült. Ücretli istek gönderilmedi.');
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...(withKey?{'X-Gemini-Api-Key':key}:{})},body:encoded});if(!response.ok){const message=await response.json().catch(()=>({}));throw Object.assign(new Error(message.error||'İşlem tamamlanamadı.'),{diagnostics:message.diagnostics});}return response;}
+  const result=await postJson(path,data,{key:withKey?key:''});return {json:async()=>result};}
 function openDb(){return new Promise((ok,fail)=>{const r=indexedDB.open('characterforge-projects',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});}
 function transaction(mode,run){return new Promise((ok,fail)=>{if(!db){fail(Error('Tarayıcı kaydı kullanılamıyor.'));return;}const tx=db.transaction('projects',mode),r=run(tx.objectStore('projects'));let value;r.onsuccess=()=>value=r.result;tx.oncomplete=()=>ok(value);tx.onerror=()=>fail(tx.error);tx.onabort=()=>fail(tx.error||Error('Kayıt tamamlanamadı.'));});}
 async function save(){if(!project)return;await writeProject(project);announceProject(project.id);await listSaved();}
@@ -134,14 +136,13 @@ $('generate-project').addEventListener('click',async()=>{
 $('stop-project').addEventListener('click',()=>{stopping=true;$('stop-project').disabled=true;$('project-status').textContent='Mevcut görsel tamamlandıktan sonra yeni istek gönderilmeyecek.';});
 $('review-confirm').addEventListener('change',updateControls);
 $('export-project').addEventListener('click',async()=>{if(busy||!project||remainingTasks().length||!$('review-confirm').checked)return;busy=true;updateControls();try{download(await exportBrowserProject(project),'characterforge-project-unity.zip');toast('Unity proje paketi indirildi.');}catch(error){setError(error.message);}finally{busy=false;updateControls();}});
-$('forget-project-key').addEventListener('click',()=>{key='';$('project-api-key').value='';toast('Anahtar bu sekmeden silindi.');});
-$('project-api-key').addEventListener('input',()=>{key=$('project-api-key').value.trim();$('key-next-step').textContent=key?'Anahtar bu sekmede hazır. Proje planın varsa görsel üretimini aşağıdan başlat veya karakterin Düzenle penceresini aç.':'Anahtar girmek üretimi başlatmaz. Önce planı, sonra görsel isteği sayısını onayla.';});
 for(const id of ['game-story','character-count','project-style','project-view','requested-animations','requested-powers'])$(id).addEventListener('input',()=>{if(project){$('image-consent').checked=false;updateControls();}});
 $('image-resolution').addEventListener('change',()=>{if(project&&!completedCount()){project.request.resolution=$('image-resolution').value;$('image-consent').checked=false;save().catch(()=>toast('Çözünürlük ayarı kaydedilemedi.'));updateProgress();}});
 $('clear-project-reference').addEventListener('click',()=>{reference=null;characterReferences={};$('project-reference').value='';updateReference();});
 $('project-reference').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('En fazla 8 MB PNG, JPEG veya WebP seç.');const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=fail;r.readAsDataURL(file);});const img=await image(data);if(maxDimension(img)>4096)throw Error('Görsel boyutu en fazla 4096 piksel olabilir.');const c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);const png=c.toDataURL('image/png');if(png.length>Math.ceil(8*1024*1024*4/3)+64)throw Error('PNG çıktısı 8 MB sınırını aşıyor.');reference=png;characterReferences={};updateReference();}catch(error){toast(error.message);e.target.value='';}});
 function maxDimension(img){return Math.max(img.width,img.height);}
-$('new-project').addEventListener('click',()=>{if(busy)return;project=null;reference=null;characterReferences={};updateReference();$('project-form').reset();$('project-api-key').value=key;$('image-consent').checked=false;$('review-confirm').checked=false;setError('');renderPlan();});
+const credentials=bindGeminiCredentials({input:$('project-api-key'),remember:$('project-remember-key'),forget:$('forget-project-key'),status:$('project-key-storage-status'),onChange:value=>{key=value;$('plan-consent').checked=false;$('image-consent').checked=false;$('key-next-step').textContent=value?'Anahtar hazır. Proje planını veya karakter penceresindeki üretimi başlatabilirsin.':'Anahtar girmek üretimi başlatmaz. Önce planı, sonra görsel isteği sayısını onayla.';}});
+$('new-project').addEventListener('click',()=>{if(busy)return;project=null;reference=null;characterReferences={};updateReference();$('project-form').reset();credentials.restore();$('image-consent').checked=false;$('review-confirm').checked=false;setError('');renderPlan();});
 $('load-project').addEventListener('click',async()=>{if(busy||!$('saved-projects').value)return;try{project=await transaction('readonly',s=>s.get($('saved-projects').value));hydrateInputs();$('image-consent').checked=false;$('review-confirm').checked=false;$('retry-consent').checked=false;setError('');renderPlan();restoreProductionError();toast('Proje açıldı. Ücretli üretim otomatik başlamadı.');}catch(error){toast(error.message);}});
 window.addEventListener('pagehide',()=>{key='';$('project-api-key').value='';cancelAnimationFrame(previewRaf);});
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});

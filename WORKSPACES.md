@@ -8,7 +8,7 @@ Proje atölyesi son kaydedilen projeyi otomatik açar; ücretli üretim otomatik
 - Oynat/duraklat, kare seçme, döngü ve klip başına 1–24 FPS desteklenir.
 - Sekiz karenin sırası ve X/Y hizalaması düzenlenebilir. Önceki kare soluk gösterilebilir. Konum değişiklikleri PNG karelerine uygulanır; çerçeve dışına taşan pikseller kesilir.
 - PNG ve 4 × 2 sprite sheet yüklenebilir. İçe aktarım görselleri AI çıktısı olarak etiketlenmez.
-- Bir karakter veya seçilen tek klip, kullanıcının kendi Gemini anahtarı ve bir görsel isteği onayıyla üretilebilir. Anahtar yalnızca ilgili sekmede tutulur; başka sekmeye, projeye veya ZIP'e aktarılmaz.
+- Bir karakter veya seçilen tek klip, kullanıcının kendi Gemini anahtarı ve bir görsel isteği onayıyla üretilebilir. Anahtar varsayılan olarak sekme oturumunda saklanır. “Bu cihazda hatırla” ile aynı tarayıcıdaki karakter pencerelerinde de kullanılabilir; projeye veya ZIP'e aktarılmaz.
 - Kimlik çizimi değiştiğinde eski görüntü ve klipler sürüm geçmişinde kalır. Eski klipler yeni kimlik için kullanıma sokulmaz. Önceki sürüm geri yüklenebilir.
 - Karakter PNG'si, sheet, seçili kare ve yalnızca bu karakteri içeren Unity paketi indirilir. FPS ayarı karelere ve Unity AnimationClip zamanlamasına yansır.
 
