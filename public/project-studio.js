@@ -6,7 +6,7 @@ let processingReady=false,cloudDeployment=false,characterReferences={};
 const players=[];
 function element(tag,text,className){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(className)el.className=className;return el;}
 function toast(text){clearTimeout(toastTimer);$('project-toast').textContent=text;$('project-toast').hidden=false;toastTimer=setTimeout(()=>$('project-toast').hidden=true,7000);}
-function setError(message){$('project-error').textContent=message||'';$('project-error').hidden=!message;$('project-form-error').textContent=message||'';$('project-form-error').hidden=Boolean(project)||!message;}
+function setError(message){$('project-error').textContent=message||'';$('project-error').hidden=!message;$('project-form-error').textContent=message||'';$('project-form-error').hidden=Boolean(project)||!message;$('quota-help').hidden=!message||!/kota|istek sınırı/i.test(message);}
 function keyReady(){key=$('project-api-key').value.trim();if(key.length<16){$('project-api-key').reportValidity();toast('Kendi Gemini API anahtarını gir.');return false;}return true;}
 function inputSnapshot(){return {story:$('game-story').value.trim(),characterCount:Number($('character-count').value),style:$('project-style').value,view:$('project-view').value,animations:$('requested-animations').value.trim(),powers:$('requested-powers').value.trim(),resolution:$('image-resolution').value,reference,characterReferences};}
 function updateControls(){

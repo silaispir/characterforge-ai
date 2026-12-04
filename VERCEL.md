@@ -18,6 +18,8 @@ GitHub ana dalı Vercel projesine bağlanır. `npm run build`, statik proje atö
 
 ## Kontroller ve sınırlar
 
+4 Aralık 2026 canlı uygulama testi: gerçek kullanıcı anahtarıyla Gemini metin çağrısı başarılı oldu. “Ay Kristali: Anıların Sınırı” planı Luna, Sera, Aras ve Veyra için toplam sekiz klip ve dört güç üretti; on iki görsel isteği planlandı. İlk gerçek görsel çağrısı Google HTTP 429 kota/istek sınırı hatasıyla durdu. Sıfır görsel yanıtı alındı, otomatik yeniden deneme ve sağlayıcı değişimi yapılmadı. Bu nedenle bu test gerçek çizim veya animasyon kalitesinin kabulü değildir. Plan kullanıcının tarayıcısına kaydedildi; test sonrası anahtar sekmeden temizlendi. Anahtar repoya, Vercel ortamına veya proje kaydına yazılmadı.
+
 Node testleri, bulut alan adı/kaynak denetimi, müşteriye ait anahtar zorunluluğu, AQ anahtar biçimi, büyük yanıt akışı, alfa temizleme ve tarayıcı/Node Unity paket uyumunu kapsar. Sharp'ın yerel kurulumuna erişim kısıtlı olduğundan yerel testte yerel Sharp testi atlanır; GitHub Actions Sharp kurup bu testi zorunlu çalıştırır. Mevcut Python/Pillow testleri ayrıca korunur.
 
 Anahtar, model kotası veya Google ödeme erişimi olmadan gerçek görsel kalitesi doğrulanmış sayılmaz. Unity Editor ve ticari oyun kabulü henüz doğrulanmadı. Kullanıcı hesapları, abonelik/ödeme sistemi ve sunucuda proje arşivi bu sürümde yoktur.
