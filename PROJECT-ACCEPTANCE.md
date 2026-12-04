@@ -26,4 +26,3 @@ Kullanıcı kendi anahtarını `/project.html` alanına girip küçük bir proje
 Vercel: https://characterforge-ai.vercel.app/
 
 Gerçek Gemini metin isteğiyle dört karakter, sekiz klip ve dört güç içeren üretim planı oluşturuldu. İlk görsel isteği Google HTTP 429 kota/istek sınırı hatasıyla durdu; sıfır görsel üretildi. Plan tarayıcıya kaydedildi. Önceki konseptler, canlı görsel üretim sonucu olarak gösterilmedi. Gerçek görüntü/animasyon ve Unity Editor kalitesi henüz kabul edilmedi. Alttaki v0.10 testleri ayrı teknik kapsamı anlatır.
-
