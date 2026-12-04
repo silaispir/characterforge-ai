@@ -1,3 +1,9 @@
+# v0.11 canlı yayın testi — 4 Aralık 2026
+
+Vercel: https://characterforge-ai.vercel.app/
+
+Gerçek Gemini metin isteğiyle dört karakter, sekiz klip ve dört güç içeren üretim planı oluşturuldu. İlk görsel isteği Google HTTP 429 kota/istek sınırı hatasıyla durdu; sıfır görsel üretildi. Plan tarayıcıya kaydedildi. Önceki konseptler, canlı görsel üretim sonucu olarak gösterilmedi. Gerçek görüntü/animasyon ve Unity Editor kalitesi henüz kabul edilmedi. Alttaki v0.10 testleri ayrı teknik kapsamı anlatır.
+
 # Proje hattı doğrulaması — 4 Aralık 2026
 
 ## Geçen kontroller
@@ -21,8 +27,3 @@ Unity Editor kurulu değil; Editor C# derlemesi ve oyun içi klip davranışı h
 ## Gerçek kabul denemesi
 
 Kullanıcı kendi anahtarını `/project.html` alanına girip küçük bir proje seçer: 1 karakter, bekleme/yürüme ve 1 güç klibi. Planı ve görsel isteği sayısını onayladıktan sonra çıkan çizim/animasyonlar, yön, kimlik, ayak teması ve efekt zamanlaması açısından incelenir. Aynı paket hedef Unity projesinde açılıp klipler ve tetikleyiciler denenir. Sonuçlar kayda geçirilmeden satışa hazır kabul edilmez.
-# v0.11 canlı yayın testi — 4 Aralık 2026
-
-Vercel: https://characterforge-ai.vercel.app/
-
-Gerçek Gemini metin isteğiyle dört karakter, sekiz klip ve dört güç içeren üretim planı oluşturuldu. İlk görsel isteği Google HTTP 429 kota/istek sınırı hatasıyla durdu; sıfır görsel üretildi. Plan tarayıcıya kaydedildi. Önceki konseptler, canlı görsel üretim sonucu olarak gösterilmedi. Gerçek görüntü/animasyon ve Unity Editor kalitesi henüz kabul edilmedi. Alttaki v0.10 testleri ayrı teknik kapsamı anlatır.
