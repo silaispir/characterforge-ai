@@ -1,7 +1,7 @@
 // Credentials stay outside project data and exports. Persistent storage is opt-in.
 export const SESSION_KEY='characterforge.gemini.session.v1';
 export const DEVICE_KEY='characterforge.gemini.remembered.v1';
-const valid=value=>typeof value==='string'&&value.trim().length>=16&&value.trim().length<=512;
+const valid=value=>typeof value==='string'&&value.trim().length>=16&&value.trim().length<=512&&/^(?:AQ\.)?[A-Za-z0-9_-]+$/.test(value.trim());
 export function createKeyStore({local,session}={}){
   const get=(storage,id)=>{try{return storage?.getItem(id)||'';}catch{return '';}};
   const remove=(storage,id)=>{try{storage?.removeItem(id);return Boolean(storage);}catch{return false;}};
@@ -25,7 +25,7 @@ export function bindGeminiCredentials({input,remember,forget,status,onChange=()=
   const store=createKeyStore({local:browserStorage('localStorage'),session:browserStorage('sessionStorage')});
   function display(state){
     remember.checked=state.remember;
-    status.textContent=state.saved===false&&valid(state.key)?'Tarayıcı kayda izin vermedi. Anahtar şu an bu sayfada kullanılabilir.':!state.key?'Aynı anahtarı tekrar kullanabilirsin. Yeni anahtar alman gerekmez.':state.remember?'Anahtar bu cihazda kaydedildi. Karakter pencerelerinde de kullanılabilir.':'Anahtar bu sekmede kaydedildi; sayfayı yenileyince korunur.';
+    status.textContent=state.saved===false&&valid(state.key)?'Tarayıcı kayda izin vermedi. Anahtar şu an bu sayfada kullanılabilir.':!state.key?'Aynı anahtarı tekrar kullanabilirsin. Yeni anahtar alman gerekmez.':!valid(state.key)?'Anahtarın biçimini kontrol et. En az 16 karakter olmalı; boşluk veya açıklama içermemeli.':state.remember?'Anahtar bu cihazda kaydedildi. Karakter pencerelerinde de kullanılabilir.':'Anahtar bu sekmede kaydedildi; sayfayı yenileyince korunur.';
     onChange(state.key);
   }
   function restore(){const state=store.read();input.value=state.key;display(state);}
