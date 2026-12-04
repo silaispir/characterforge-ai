@@ -2,6 +2,8 @@
 
 Oyun hikâyesi veya referanstan karakter kadrosu, PNG ve animasyon varlıkları hazırlayan Unity odaklı bir üretim stüdyosu. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
+**v0.11:** Vercel yayın desteği, sunucuda Sharp ile PNG/şeffaflık ve 8 kare ayırma, büyük görsel yanıtlarını akışla iletme, tarayıcıda Unity ZIP hazırlama, Luna–Aras örnek senaryosu. [Yayın notları](VERCEL.md).
+
 **v0.10:** [Oyun projesi oluştur](http://127.0.0.1:4317/project.html): hikâye/referans → AI kadro ve hareket planı → karakter çizimleri → her klip için 8 gerçek AI pozu → tek Unity ZIP’i. Gemini çizimi her kullanıcının kendi API anahtarıyla yapılır. Ücretsiz yerel atölye korunur. [Proje akışı](PROJECT.md) · [Gemini bağlantısı](GEMINI.md).
 
 **v0.8:** Betimlemeden üç yön adayı, görünür parça katmanları, tahmini iskelet ve katmanlı Unity seti üretim akışı. **Gerçek SD 1.5 testleri profesyonel çizim/yön tutarlılığı kabulünü geçmedi.** [Gerçek üretim test sonuçları](GENERATION-ACCEPTANCE.md).
@@ -14,7 +16,7 @@ Oyun hikâyesi veya referanstan karakter kadrosu, PNG ve animasyon varlıkları 
 
 ## Başlat
 
-Node.js **22.15 veya üzeri** gerekir. Harici npm bağımlılığı yoktur; `npm install` gerekmiyor.
+Node.js **22.15 veya üzeri** gerekir. Yerel atölye Node.js ile çalışır. Vercel görsel işleme bileşeni için `npm install` komutuyla Sharp kurulur.
 
 ```powershell
 git clone https://github.com/silaispir/characterforge-ai.git

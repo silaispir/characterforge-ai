@@ -1,6 +1,7 @@
+import {exportBrowserProject} from './project-export.js';
 const $=id=>document.getElementById(id);
 let key='',reference=null,project=null,db=null,busy=false,producing=false,stopping=false,toastTimer,previewRaf,previewVersion=0;
-let processingReady=false;
+let processingReady=false,cloudDeployment=false;
 const players=[];
 function element(tag,text,className){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(className)el.className=className;return el;}
 function toast(text){clearTimeout(toastTimer);$('project-toast').textContent=text;$('project-toast').hidden=false;toastTimer=setTimeout(()=>$('project-toast').hidden=true,7000);}
@@ -10,6 +11,7 @@ function inputSnapshot(){return {story:$('game-story').value.trim(),characterCou
 function updateControls(){
   const locked=completedCount()>0,changed=planInputsChanged();
   for(const input of $('project-form').querySelectorAll('input,textarea,select,button'))input.disabled=busy||(locked&&!['project-api-key','forget-project-key'].includes(input.id));
+  $('sample-scenario').hidden=Boolean(project);$('load-luna-aras').disabled=busy;
   $('new-project').disabled=busy;$('load-project').disabled=busy;$('saved-projects').disabled=busy;
   $('stop-project').disabled=!busy||!producing;$('generate-project').disabled=busy||!project||!processingReady||!remainingTasks().length||changed;
   $('plan-change-note').hidden=!changed;
@@ -19,7 +21,10 @@ function planInputsChanged(){if(!project)return false;const now=inputSnapshot();
 function remainingTasks(){if(!project)return [];const tasks=[];for(const c of project.plan.characters){const result=project.results.find(r=>r.id===c.id);if(!result?.image)tasks.push({kind:'character',character:c});for(const a of c.animations)if(!result?.clips.some(clip=>clip.id===a.id))tasks.push({kind:'clip',character:c,animation:a});}return tasks;}
 function completedCount(){return project?project.plan.characters.reduce((n,c)=>{const r=project.results.find(r=>r.id===c.id);return n+(r?.image?1:0)+(r?.clips.length||0);},0):0;}
 function plannedCount(){return project?.plan.characters.reduce((n,c)=>n+1+c.animations.length,0)||0;}
-async function api(path,data,withKey=true){const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...(withKey?{'X-Gemini-Api-Key':key}:{})},body:JSON.stringify(data)});if(!response.ok){const message=await response.json().catch(()=>({}));throw new Error(message.error||'İşlem tamamlanamadı.');}return response;}
+async function api(path,data,withKey=true){
+  if(cloudDeployment&&data.reference)data={...data,reference:await requestReference(data.reference)};
+  const encoded=JSON.stringify(data);if(cloudDeployment&&new TextEncoder().encode(encoded).length>4*1024*1024)throw Error('İstek çok büyük. Referans görseli küçült. Ücretli istek gönderilmedi.');
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...(withKey?{'X-Gemini-Api-Key':key}:{})},body:encoded});if(!response.ok){const message=await response.json().catch(()=>({}));throw new Error(message.error||'İşlem tamamlanamadı.');}return response;}
 function openDb(){return new Promise((ok,fail)=>{const r=indexedDB.open('characterforge-projects',1);r.onupgradeneeded=()=>r.result.createObjectStore('projects',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});}
 function transaction(mode,run){return new Promise((ok,fail)=>{if(!db){fail(Error('Tarayıcı kaydı kullanılamıyor.'));return;}const tx=db.transaction('projects',mode),r=run(tx.objectStore('projects'));let value;r.onsuccess=()=>value=r.result;tx.oncomplete=()=>ok(value);tx.onerror=()=>fail(tx.error);tx.onabort=()=>fail(tx.error||Error('Kayıt tamamlanamadı.'));});}
 async function save(){if(!project)return;project.updatedAt=new Date().toISOString();await transaction('readwrite',s=>s.put(project));await listSaved();}
@@ -29,6 +34,27 @@ function updateReference(){$('reference-preview').hidden=!reference;if(reference
 function download(blob,name){const url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 function downloadData(data,name){const match=/^data:image\/png;base64,(.+)$/.exec(data);if(!match)return;const bytes=Uint8Array.from(atob(match[1]),c=>c.charCodeAt(0));download(new Blob([bytes],{type:'image/png'}),name);}
 async function image(data){const img=new Image();img.src=data;await img.decode();return img;}
+async function requestReference(data){
+  if(data.length<3.7*1024*1024)return data;
+  const img=await image(data);let scale=Math.min(1,1536/Math.max(img.width,img.height));
+  for(let attempt=0;attempt<6;attempt++){
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    const png=canvas.toDataURL('image/png');if(png.length<3.7*1024*1024)return png;scale*=.75;
+  }
+  throw Error('Referans küçültülemedi. Daha küçük PNG seç.');
+}
+$('load-luna-aras').addEventListener('click',async()=>{
+  if(busy||project)return;busy=true;updateControls();setError('');
+  try{
+    $('game-story').value='Küller ve Aytozu: Ayın parçalandığı bir vadide geçen, yandan görülen 2D fantastik aksiyon oyunu. Tam olarak iki yetişkin kahraman: Luna, gümüş renkli örgülü saçları, zümrüt yeşili deri simyacı ceketi, pirinç tokaları, iksir kemeri ve koyu kahverengi çizmeleriyle orman simyacısı; referans görseldeki kimliğini koru. Aras, kısa koyu saçlı, bordo kumaşın üzerinde bronz zırhlı, omuzunda eski gözlemevi arması ve ağır çizmeleri olan muhafız. Luna kaybolan anıları aytozu ile toplar; Aras kırılan gözlemevinin kapısını korur. Aynı yüksek ayrıntılı, elle boyanmış oyun sanat dili; doğal insan oranları, ayrı okunabilen eller ve kalçadan bağımsız kol silueti.';
+    $('character-count').value='2';$('project-style').value='painted';$('project-view').value='side';$('image-resolution').value='2K';
+    $('requested-animations').value='Her karakter için yalnızca iki klip: 1) Doğal insan yürüyüşü: karşı kol-bacak salınımı, topuk teması, ağırlık aktarımı, ayak ucundan kalkış ve serbest salınım; eller kalça şeklini büyütmesin. 2) Kendi gücünü kullandığı tek seferlik animasyon: hazırlık, güç salımı ve toparlanma. Her klip 8 ayrı poz.';
+    $('requested-powers').value='Luna: Aytozu dalgası; şişesini açıp sağ elini öne uzatır, turkuaz-gümüş parçacıklar avucundan yayılır, gövdesi denge için ağırlık aktarır. Aras: Bronz kalkan; dizlerini büküp sol kolunu yükseltir, kehribar rengi bir enerji yayı belirir, darbe emişi ve toparlanma görülür.';
+    const response=await fetch('/art/luna-concept.png');if(!response.ok)throw Error('Luna referansı yüklenemedi.');
+    const blob=await response.blob();reference=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(blob);});
+    updateReference();$('plan-consent').checked=false;$('project-api-key').focus();toast('Luna ve Aras senaryosu yüklendi. Anahtarını ekleyip üretim planını hazırlayabilirsin. Ücretli istek gönderilmedi.');
+  }catch(error){setError(error.message);}finally{busy=false;updateControls();}
+});
 function renderPlan(){
   const has=Boolean(project);$('empty-project').hidden=has;$('project-overview').hidden=!has;$('assets-panel').hidden=!has;
   if(!has){$('character-plans').replaceChildren();$('project-assets').replaceChildren();players.length=0;updateControls();return;}
@@ -95,7 +121,7 @@ $('generate-project').addEventListener('click',async()=>{
 });
 $('stop-project').addEventListener('click',()=>{stopping=true;$('stop-project').disabled=true;$('project-status').textContent='Mevcut görsel tamamlandıktan sonra yeni istek gönderilmeyecek.';});
 $('review-confirm').addEventListener('change',updateControls);
-$('export-project').addEventListener('click',async()=>{if(busy||!project||remainingTasks().length||!$('review-confirm').checked)return;busy=true;updateControls();try{const response=await api('/api/export-project',{plan:project.plan,results:project.results,style:project.request.style},false);download(await response.blob(),'characterforge-project-unity.zip');toast('Unity proje paketi indirildi.');}catch(error){setError(error.message);}finally{busy=false;updateControls();}});
+$('export-project').addEventListener('click',async()=>{if(busy||!project||remainingTasks().length||!$('review-confirm').checked)return;busy=true;updateControls();try{download(await exportBrowserProject(project),'characterforge-project-unity.zip');toast('Unity proje paketi indirildi.');}catch(error){setError(error.message);}finally{busy=false;updateControls();}});
 $('forget-project-key').addEventListener('click',()=>{key='';$('project-api-key').value='';toast('Anahtar bu sekmeden silindi.');});
 $('project-api-key').addEventListener('input',()=>{key=$('project-api-key').value.trim();});
 for(const id of ['game-story','character-count','project-style','project-view','requested-animations','requested-powers'])$(id).addEventListener('input',()=>{if(project){$('image-consent').checked=false;updateControls();}});
@@ -108,5 +134,5 @@ $('load-project').addEventListener('click',async()=>{if(busy||!$('saved-projects
 window.addEventListener('pagehide',()=>{key='';$('project-api-key').value='';cancelAnimationFrame(previewRaf);});
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});
 try{db=await openDb();await listSaved();}catch{toast('Kalıcı tarayıcı kaydı kullanılamıyor. Üretime başlamadan tarayıcı ayarını kontrol et.');}
-try{const r=await(await fetch('/api/status')).json(),g=r.providers.gemini;processingReady=g.processingReady;$('project-connection').textContent=`Plan: ${g.planModel} · Çizim: ${g.model}. ${processingReady?'Görsel işleme hazır.':'Görsel işleme için npm run setup:images gerekli.'}`;}catch{$('project-connection').textContent='Sunucuya ulaşılamıyor. npm start ile başlat.';}
+try{const r=await(await fetch('/api/status')).json(),g=r.providers.gemini;processingReady=g.processingReady;cloudDeployment=r.deployment==='vercel';if(cloudDeployment){$('local-workshop-note').textContent='Web sürümü: görseller kendi Gemini hesabınla üretilir. Unity paketi bu tarayıcıda hazırlanır. Ücretsiz yerel motor bilgisayarındaki sürümde kullanılabilir.';document.querySelectorAll('[data-local-link]').forEach(link=>{link.href='https://github.com/silaispir/characterforge-ai';link.textContent='Yerel sürüm';});}$('project-connection').textContent=`Plan: ${g.planModel} · Çizim: ${g.model}. ${processingReady?'Görsel işleme hazır.':'Görsel işleme için npm run setup:images gerekli.'}`;}catch{$('project-connection').textContent='Sunucuya ulaşılamıyor. npm start ile başlat.';}
 updateControls();previewRaf=requestAnimationFrame(tick);

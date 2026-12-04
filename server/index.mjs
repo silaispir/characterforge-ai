@@ -26,28 +26,40 @@ const headers = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
   'Cache-Control': 'no-store'
 };
-function json(res, status, data) { res.writeHead(status, { ...headers, 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }
+function json(res, status, data) {
+  res.writeHead(status, { ...headers, 'Content-Type': 'application/json; charset=utf-8' });
+  const bytes=Buffer.from(JSON.stringify(data));
+  if(!res.streamJson)return res.end(bytes);
+  // Real streaming bypasses the buffered Vercel response limit. Respect backpressure.
+  res.flushHeaders?.();
+  return (async()=>{for(let offset=0;offset<bytes.length;offset+=64*1024){if(res.destroyed)return;if(!res.write(bytes.subarray(offset,offset+64*1024)))await new Promise(resolve=>{const done=()=>{res.off('drain',done);res.off('close',done);resolve();};res.once('drain',done);res.once('close',done);});}res.end();})();
+}
 async function body(req, maxBytes = 13 * 1024 * 1024) {
+  if(req.cloudMode)maxBytes=Math.min(maxBytes,4*1024*1024);
   if (!req.headers['content-type']?.startsWith('application/json')) throw new HttpError(415, 'JSON gerekli.');
   const chunks = []; let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
+    if(req.cloudMode&&size>maxBytes)throw new HttpError(413,'Web isteği en fazla 4 MB olabilir. Referansını küçült. Google isteği gönderilmedi.');
     if (size > maxBytes) throw new HttpError(413, maxBytes > 13 * 1024 * 1024 ? 'Animasyon paketi çok büyük. Kare boyutunu 128 piksele düşür.' : 'Dosya çok büyük. En fazla 8 MB PNG yükleyebilirsin.');
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Geçersiz JSON.'); }
 }
-export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fetch, localStatusImpl = localStatus, localRunner = runLocal,geminiImageModel=GEMINI_IMAGE_MODEL,geminiPlanModel=GEMINI_PLAN_MODEL,cloudProcessor=processCloudImages,cloudReady=assetProcessingReady } = {}) {
+export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fetch, localStatusImpl = localStatus, localRunner = runLocal,geminiImageModel=GEMINI_IMAGE_MODEL,geminiPlanModel=GEMINI_PLAN_MODEL,cloudProcessor=processCloudImages,cloudReady=assetProcessingReady,cloudOrigins=null } = {}) {
   let generating = false;
   return http.createServer(async (req, res) => {
     try {
-      // Local-only service: reject DNS rebinding and cross-origin POST requests.
-      if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) throw new HttpError(403, 'Yalnızca yerel bağlantı kabul edilir.');
-      if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) throw new HttpError(403, 'Bu kaynaktan istek kabul edilmiyor.');
+      req.cloudMode=Boolean(cloudOrigins);res.streamJson=req.cloudMode;
+      // Local guard stays strict. Cloud hosts come only from Vercel's trusted env.
+      const origin=req.cloudMode?cloudOrigins.find(o=>new URL(o).host===req.headers.host):`http://${req.headers.host}`;
+      if(req.cloudMode?!origin:!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host||''))throw new HttpError(403,'Bu sunucu adresi kabul edilmiyor.');
+      if (req.headers.origin && req.headers.origin !== origin) throw new HttpError(403, 'Bu kaynaktan istek kabul edilmiyor.');
       const url = new URL(req.url, `http://${req.headers.host}`);
+      if(req.cloudMode&&!['/api/status','/api/project-plan','/api/project-sheet','/api/generate'].includes(url.pathname))throw new HttpError(404,'Bu işlem yerel atölyede kullanılabilir. Web sürümünde proje atölyesini kullan.');
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
-        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.10.0', busy: generating,
+        configured: Boolean(apiKey), model: apiKey ? imageModel : null, version: '0.11.0', busy: generating,deployment:req.cloudMode?'vercel':'local',
         providers: { local: await localStatusImpl(), openai: { configured: Boolean(apiKey), model: imageModel },gemini:{available:true,configured:false,requiresUserKey:true,model:geminiImageModel,planModel:geminiPlanModel,processingReady:await cloudReady(),paid:true,billing:'user-owned-key'} }
       });
       if (req.method === 'POST' && url.pathname === '/api/generate') {
@@ -55,6 +67,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
         const reference = input.reference ? decodePng(input.reference) : null;
         if (brief.revision && !reference) throw new HttpError(400, 'Düzenleme için referans karakter gerekli.');
         const provider = input.provider || 'local';
+        if(req.cloudMode&&(provider!=='gemini'||input.production))throw new HttpError(400,'Web sürümünde proje atölyesinden kendi Gemini anahtarınla üretim yap.');
         if (!['local', 'openai','gemini'].includes(provider)) throw new HttpError(400, 'Geçersiz üretim motoru.');
         if(input.production!=null&&typeof input.production!=='boolean')throw new HttpError(400,'Geçersiz karakter seti seçimi.');
         if(input.production&&!['local','gemini'].includes(provider))throw new HttpError(400,'Karakter seti üretimi yerel motor veya kendi anahtarınla Gemini üzerinden kullanılabilir.');
@@ -150,6 +163,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = fet
         return res.end(archive);
       }
       if (url.pathname.startsWith('/api/')) throw new HttpError(404, 'İşlem bulunamadı.');
+      if(url.pathname==='/CharacterForgeProject.cs'){res.writeHead(200,{...headers,'Content-Type':'text/plain; charset=utf-8'});return res.end(projectImporter);}
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Desteklenmeyen istek.');
       let path;
       try { path = decodeURIComponent(url.pathname); } catch { throw new HttpError(400, 'Geçersiz yol.'); }

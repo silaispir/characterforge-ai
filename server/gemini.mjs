@@ -3,7 +3,7 @@ import {HttpError,STYLES,VIEWS,decodePng} from './domain.mjs';
 export const DEFAULT_GEMINI_IMAGE_MODEL='gemini-nano-banana-2.1';
 export function userGeminiKey(value){
   if(typeof value!=='string'||!value.trim())throw new HttpError(401,'Kendi Gemini API anahtarını bağlantı alanına gir. Kullanım ücreti senin Google projenize aittir.');
-  const key=value.trim();if(key.length<16||key.length>512||!/^[A-Za-z0-9_-]+$/.test(key))throw new HttpError(400,'Gemini API anahtarı biçimi geçersiz.');
+  const key=value.trim();if(key.length<16||key.length>512||!/^(?:AQ\.)?[A-Za-z0-9_-]+$/.test(key))throw new HttpError(400,'Gemini API anahtarı biçimi geçersiz.');
   return key;
 }
 
