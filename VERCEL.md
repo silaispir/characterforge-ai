@@ -14,7 +14,7 @@ GitHub ana dalı Vercel projesine bağlanır. `npm run build`, statik proje atö
 
 ## Örnek oyun
 
-“Bu senaryoyu dene”, Luna–Aras hikâyesini, iki hareketi (yürüyüş ve güç kullanımı) ve Luna referansını forma yükler. Görünen iki konsept önceki görsellerdir; uygulamanın Gemini çıktısı diye sunulmaz. Düğme API çağrısı yapmaz. Plan hazırlama ve görsel üretim ayrı kullanım onayı ister.
+“Bu senaryoyu dene”, Luna, Sera, Aras ve Veyra hikâyesini, karakter başına iki hareketi (yürüyüş ve özgün güç kullanımı) ve dört karakterin referanslarını forma yükler. Görünen dört konsept önceki görsellerdir; uygulamanın Gemini çıktısı diye sunulmaz. Düğme API çağrısı yapmaz. Plan hazırlama ve görsel üretim ayrı kullanım onayı ister.
 
 ## Kontroller ve sınırlar
 

@@ -1,13 +1,14 @@
+import {CAST,WORLD} from './world.js';
 import {exportBrowserProject} from './project-export.js';
 const $=id=>document.getElementById(id);
 let key='',reference=null,project=null,db=null,busy=false,producing=false,stopping=false,toastTimer,previewRaf,previewVersion=0;
-let processingReady=false,cloudDeployment=false;
+let processingReady=false,cloudDeployment=false,characterReferences={};
 const players=[];
 function element(tag,text,className){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(className)el.className=className;return el;}
 function toast(text){clearTimeout(toastTimer);$('project-toast').textContent=text;$('project-toast').hidden=false;toastTimer=setTimeout(()=>$('project-toast').hidden=true,7000);}
-function setError(message){$('project-error').textContent=message||'';$('project-error').hidden=!message;}
+function setError(message){$('project-error').textContent=message||'';$('project-error').hidden=!message;$('project-form-error').textContent=message||'';$('project-form-error').hidden=Boolean(project)||!message;}
 function keyReady(){key=$('project-api-key').value.trim();if(key.length<16){$('project-api-key').reportValidity();toast('Kendi Gemini API anahtarını gir.');return false;}return true;}
-function inputSnapshot(){return {story:$('game-story').value.trim(),characterCount:Number($('character-count').value),style:$('project-style').value,view:$('project-view').value,animations:$('requested-animations').value.trim(),powers:$('requested-powers').value.trim(),resolution:$('image-resolution').value,reference};}
+function inputSnapshot(){return {story:$('game-story').value.trim(),characterCount:Number($('character-count').value),style:$('project-style').value,view:$('project-view').value,animations:$('requested-animations').value.trim(),powers:$('requested-powers').value.trim(),resolution:$('image-resolution').value,reference,characterReferences};}
 function updateControls(){
   const locked=completedCount()>0,changed=planInputsChanged();
   for(const input of $('project-form').querySelectorAll('input,textarea,select,button'))input.disabled=busy||(locked&&!['project-api-key','forget-project-key'].includes(input.id));
@@ -29,7 +30,7 @@ function openDb(){return new Promise((ok,fail)=>{const r=indexedDB.open('charact
 function transaction(mode,run){return new Promise((ok,fail)=>{if(!db){fail(Error('Tarayıcı kaydı kullanılamıyor.'));return;}const tx=db.transaction('projects',mode),r=run(tx.objectStore('projects'));let value;r.onsuccess=()=>value=r.result;tx.oncomplete=()=>ok(value);tx.onerror=()=>fail(tx.error);tx.onabort=()=>fail(tx.error||Error('Kayıt tamamlanamadı.'));});}
 async function save(){if(!project)return;project.updatedAt=new Date().toISOString();await transaction('readwrite',s=>s.put(project));await listSaved();}
 async function listSaved(){if(!db)return;const rows=await transaction('readonly',s=>s.getAll());$('saved-projects').replaceChildren(element('option','Proje seç'));$('saved-projects').firstChild.value='';for(const row of rows.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))){const option=element('option',row.plan.title);option.value=row.id;$('saved-projects').append(option);}if(project)$('saved-projects').value=project.id;}
-function hydrateInputs(){if(!project)return;const r=project.request;$('game-story').value=r.story;$('character-count').value=r.characterCount;$('project-style').value=r.style;$('project-view').value=r.view;$('requested-animations').value=r.animations;$('requested-powers').value=r.powers;$('image-resolution').value=r.resolution;reference=r.reference||null;updateReference();}
+function hydrateInputs(){if(!project)return;const r=project.request;$('game-story').value=r.story;$('character-count').value=r.characterCount;$('project-style').value=r.style;$('project-view').value=r.view;$('requested-animations').value=r.animations;$('requested-powers').value=r.powers;$('image-resolution').value=r.resolution;reference=r.reference||null;characterReferences=r.characterReferences||{};updateReference();}
 function updateReference(){$('reference-preview').hidden=!reference;if(reference)$('reference-image').src=reference;else $('reference-image').removeAttribute('src');}
 function download(blob,name){const url=URL.createObjectURL(blob),a=element('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 function downloadData(data,name){const match=/^data:image\/png;base64,(.+)$/.exec(data);if(!match)return;const bytes=Uint8Array.from(atob(match[1]),c=>c.charCodeAt(0));download(new Blob([bytes],{type:'image/png'}),name);}
@@ -46,13 +47,14 @@ async function requestReference(data){
 $('load-luna-aras').addEventListener('click',async()=>{
   if(busy||project)return;busy=true;updateControls();setError('');
   try{
-    $('game-story').value='Küller ve Aytozu: Ayın parçalandığı bir vadide geçen, yandan görülen 2D fantastik aksiyon oyunu. Tam olarak iki yetişkin kahraman: Luna, gümüş renkli örgülü saçları, zümrüt yeşili deri simyacı ceketi, pirinç tokaları, iksir kemeri ve koyu kahverengi çizmeleriyle orman simyacısı; referans görseldeki kimliğini koru. Aras, kısa koyu saçlı, bordo kumaşın üzerinde bronz zırhlı, omuzunda eski gözlemevi arması ve ağır çizmeleri olan muhafız. Luna kaybolan anıları aytozu ile toplar; Aras kırılan gözlemevinin kapısını korur. Aynı yüksek ayrıntılı, elle boyanmış oyun sanat dili; doğal insan oranları, ayrı okunabilen eller ve kalçadan bağımsız kol silueti.';
-    $('character-count').value='2';$('project-style').value='painted';$('project-view').value='side';$('image-resolution').value='2K';
+    $('game-story').value=WORLD.hook+' '+WORLD.twist+' Tam olarak dört yetişkin kahraman: '+CAST.map(c=>c.name+' — '+c.description+' Rol: '+c.role).join('\n')+' Aynı yüksek ayrıntılı, elle boyanmış oyun sanat dili; doğal insan oranları, eller ve kalçadan bağımsız kol silueti. İlk referans Luna.';
+    $('character-count').value='4';$('project-style').value='painted';$('project-view').value='side';$('image-resolution').value='2K';
     $('requested-animations').value='Her karakter için yalnızca iki klip: 1) Doğal insan yürüyüşü: karşı kol-bacak salınımı, topuk teması, ağırlık aktarımı, ayak ucundan kalkış ve serbest salınım; eller kalça şeklini büyütmesin. 2) Kendi gücünü kullandığı tek seferlik animasyon: hazırlık, güç salımı ve toparlanma. Her klip 8 ayrı poz.';
-    $('requested-powers').value='Luna: Aytozu dalgası; şişesini açıp sağ elini öne uzatır, turkuaz-gümüş parçacıklar avucundan yayılır, gövdesi denge için ağırlık aktarır. Aras: Bronz kalkan; dizlerini büküp sol kolunu yükseltir, kehribar rengi bir enerji yayı belirir, darbe emişi ve toparlanma görülür.';
-    const response=await fetch('/art/luna-concept.png');if(!response.ok)throw Error('Luna referansı yüklenemedi.');
-    const blob=await response.blob();reference=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(blob);});
-    updateReference();$('plan-consent').checked=false;$('project-api-key').focus();toast('Luna ve Aras senaryosu yüklendi. Anahtarını ekleyip üretim planını hazırlayabilirsin. Ücretli istek gönderilmedi.');
+    $('requested-powers').value='Luna: Anı Damlası; iksirini açıp sağ elini uzatır, turkuaz-gümüş aytozu dalgası salınır. Sera: Yankı Oku; yayı gerer, yeşil-bakır enerji okunu bırakır, yay ve omuzlar doğal şekilde toparlanır. Aras: Zaman Kalkanı; sol kolundaki saat düzeneğini etkinleştirir, bronz-kehribar kalkan darbe alır ve söner. Veyra: Tutulma; iki eliyle ay halkası çizer, lacivert-gümüş enerji küresi yayılır ve peleriniyle birlikte söner. Her güç tek ayrı animasyon klibi olsun.';
+    characterReferences={};
+    for(const c of CAST){const response=await fetch(c.image);if(!response.ok)throw Error(c.name+' referansı yüklenemedi.');const blob=await response.blob();characterReferences[c.name.toLocaleLowerCase('tr')]=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(blob);});}
+    reference=characterReferences.luna;
+    updateReference();$('plan-consent').checked=false;$('project-api-key').focus();toast('Dört karakter ve güç senaryosu yüklendi. Anahtarını ekleyip üretim planını hazırlayabilirsin. Ücretli istek gönderilmedi.');
   }catch(error){setError(error.message);}finally{busy=false;updateControls();}
 });
 function renderPlan(){
@@ -90,7 +92,7 @@ $('project-form').addEventListener('submit',async e=>{
   e.preventDefault();if(busy||!keyReady()||!$('project-form').reportValidity())return;
   if(project&&completedCount()){toast('Tamamlanan varlıkları korumak için Yeni proje düğmesini kullan.');return;}
   const request=inputSnapshot();busy=true;updateControls();setError('');$('plan-project').textContent='AI üretim planı hazırlıyor…';
-  try{const response=await api('/api/project-plan',{...request,textConsent:$('plan-consent').checked}),data=await response.json();project={id:crypto.randomUUID(),createdAt:new Date().toISOString(),request,plan:data.plan,results:data.plan.characters.map(c=>({id:c.id,image:null,clips:[]})),attempts:[],planner:data.model};await save();$('image-consent').checked=false;$('review-confirm').checked=false;renderPlan();toast('Kadron ve animasyon planın hazır. Görsel isteklerini incele.');}
+  try{const response=await api('/api/project-plan',{story:request.story,characterCount:request.characterCount,style:request.style,view:request.view,animations:request.animations,powers:request.powers,reference:request.reference,textConsent:$('plan-consent').checked}),data=await response.json();project={id:crypto.randomUUID(),createdAt:new Date().toISOString(),request,plan:data.plan,results:data.plan.characters.map(c=>({id:c.id,image:null,clips:[]})),attempts:[],planner:data.model};await save();$('image-consent').checked=false;$('review-confirm').checked=false;renderPlan();toast('Kadron ve animasyon planın hazır. Görsel isteklerini incele.');}
   catch(error){toast(error.message);setError(error.message);}finally{busy=false;$('plan-project').textContent='Üretim planını hazırla';$('plan-consent').checked=false;updateProgress();updateControls();}
 });
 $('generate-project').addEventListener('click',async()=>{
@@ -108,7 +110,7 @@ $('generate-project').addEventListener('click',async()=>{
       try{
         if(task.kind==='character'){
           const description=(c.description+' Oyun dünyası: '+project.plan.synopsis).slice(0,2400);
-          const response=await api('/api/generate',{name:c.name,description,style:project.request.style,view:project.request.view,palette:c.palette||['#9369dc','#50d7c1','#e8bc76','#302a4c'],provider:'gemini',production:false,reference:project.plan.characters[0].id===c.id?project.request.reference:null,billingConsent:true,approvedImageRequests:1});
+          const response=await api('/api/generate',{name:c.name,description,style:project.request.style,view:project.request.view,palette:c.palette||['#9369dc','#50d7c1','#e8bc76','#302a4c'],provider:'gemini',production:false,reference:project.request.characterReferences?.[c.name.toLocaleLowerCase('tr')]||(project.plan.characters[0].id===c.id?project.request.reference:null),billingConsent:true,approvedImageRequests:1});
           const data=await response.json();result.image=data.image;result.model=data.model;
         }else{
           const response=await api('/api/project-sheet',{plan:project.plan,characterId:c.id,animationId:task.animation.id,style:project.request.style,view:project.request.view,resolution:project.request.resolution,reference:result.image,billingConsent:true,approvedImageRequests:1});result.clips.push(await response.json());
@@ -126,10 +128,10 @@ $('forget-project-key').addEventListener('click',()=>{key='';$('project-api-key'
 $('project-api-key').addEventListener('input',()=>{key=$('project-api-key').value.trim();});
 for(const id of ['game-story','character-count','project-style','project-view','requested-animations','requested-powers'])$(id).addEventListener('input',()=>{if(project){$('image-consent').checked=false;updateControls();}});
 $('image-resolution').addEventListener('change',()=>{if(project&&!completedCount()){project.request.resolution=$('image-resolution').value;$('image-consent').checked=false;save().catch(()=>toast('Çözünürlük ayarı kaydedilemedi.'));updateProgress();}});
-$('clear-project-reference').addEventListener('click',()=>{reference=null;$('project-reference').value='';updateReference();});
-$('project-reference').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('En fazla 8 MB PNG, JPEG veya WebP seç.');const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=fail;r.readAsDataURL(file);});const img=await image(data);if(maxDimension(img)>4096)throw Error('Görsel boyutu en fazla 4096 piksel olabilir.');const c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);const png=c.toDataURL('image/png');if(png.length>Math.ceil(8*1024*1024*4/3)+64)throw Error('PNG çıktısı 8 MB sınırını aşıyor.');reference=png;updateReference();}catch(error){toast(error.message);e.target.value='';}});
+$('clear-project-reference').addEventListener('click',()=>{reference=null;characterReferences={};$('project-reference').value='';updateReference();});
+$('project-reference').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>8*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('En fazla 8 MB PNG, JPEG veya WebP seç.');const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=fail;r.readAsDataURL(file);});const img=await image(data);if(maxDimension(img)>4096)throw Error('Görsel boyutu en fazla 4096 piksel olabilir.');const c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);const png=c.toDataURL('image/png');if(png.length>Math.ceil(8*1024*1024*4/3)+64)throw Error('PNG çıktısı 8 MB sınırını aşıyor.');reference=png;characterReferences={};updateReference();}catch(error){toast(error.message);e.target.value='';}});
 function maxDimension(img){return Math.max(img.width,img.height);}
-$('new-project').addEventListener('click',()=>{if(busy)return;project=null;reference=null;updateReference();$('project-form').reset();$('project-api-key').value=key;$('image-consent').checked=false;$('review-confirm').checked=false;setError('');renderPlan();});
+$('new-project').addEventListener('click',()=>{if(busy)return;project=null;reference=null;characterReferences={};updateReference();$('project-form').reset();$('project-api-key').value=key;$('image-consent').checked=false;$('review-confirm').checked=false;setError('');renderPlan();});
 $('load-project').addEventListener('click',async()=>{if(busy||!$('saved-projects').value)return;try{project=await transaction('readonly',s=>s.get($('saved-projects').value));hydrateInputs();$('image-consent').checked=false;$('review-confirm').checked=false;$('retry-consent').checked=false;setError('');renderPlan();toast('Proje açıldı. Ücretli üretim otomatik başlamadı.');}catch(error){toast(error.message);}});
 window.addEventListener('pagehide',()=>{key='';$('project-api-key').value='';cancelAnimationFrame(previewRaf);});
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});
