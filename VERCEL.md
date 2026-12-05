@@ -1,5 +1,6 @@
 # Vercel yayın sürümü — v0.11
 
+v0.15: Kullanıcının yayını kaldırma isteği nedeniyle `vercel.json` içindeki `git.deploymentEnabled` false. GitHub kod güncellemeleri otomatik yayın başlatmaz. Aşağıdaki bilgiler önceki yayın yapılandırmasını ve geçmiş doğrulamaları anlatır.
 GitHub ana dalı Vercel projesine bağlanır. `npm run build`, statik proje atölyesini ve Unity oluşturucusunu `dist` içine hazırlar. `/api/*` istekleri tek Node.js 22 fonksiyonuna yönlenir. Fonksiyon en fazla 300 saniye çalışır.
 
 ## Yayında çalışan akış

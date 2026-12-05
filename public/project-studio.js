@@ -173,7 +173,9 @@ $('character-job-form').addEventListener('submit',async event=>{
   }catch(error){setError(error.message);$('production-live-status').textContent='AI üretimi tamamlanamadı: '+error.message;const latest=await readProject(project.id);if(latest)project=latest;}
   finally{busy=false;producing=false;stopping=false;await listSaved();updateProgress();renderAssets();updateControls();}
 });
-$('check-gemini').addEventListener('click',async()=>{if(busy||checkingGemini||!keyReady())return;checkingGemini=true;$('check-gemini').disabled=true;$('gemini-check-status').textContent='Google model erişimi kontrol ediliyor; görsel üretilmiyor.';try{const result=await(await api('/api/gemini/check',{})).json();$('gemini-check-status').textContent=result.message;}catch(error){$('gemini-check-status').textContent=error.message;setError(error.message);}finally{checkingGemini=false;updateControls();}});
+async function checkGeminiConnection(){if(busy||checkingGemini||!keyReady())return;checkingGemini=true;$('check-gemini').disabled=true;$('gemini-check-status').textContent='Google model erişimi kontrol ediliyor; görsel üretilmiyor.';try{const result=await(await api('/api/gemini/check',{})).json();$('gemini-check-status').textContent=result.message;}catch(error){$('gemini-check-status').textContent=error.message;setError(error.message);}finally{checkingGemini=false;updateControls();}}
+$('check-gemini').addEventListener('click',checkGeminiConnection);
+$('project-api-key').addEventListener('paste',()=>setTimeout(()=>{if(key.length>=16)checkGeminiConnection();},0));
 
 function restoreProductionError(){const last=project?unresolvedAttempts(project).filter(a=>a.status==='failed').at(-1):null;setError(last?'Son üretim tamamlanamadı: '+last.error:'');}
 projectChannel?.addEventListener('message',async event=>{if(busy||!project||event.data.id!==project.id)return;try{project=await readProject(project.id);hydrateInputs();renderPlan();restoreProductionError();}catch(error){toast(error.message);}});

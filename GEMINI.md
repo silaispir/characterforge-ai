@@ -35,3 +35,19 @@ Başarısız bir istekte otomatik tekrar veya başka bir sağlayıcıya geçiş 
 Anahtar ayrımı, iki farklı kullanıcının ödeme başlıkları, ücret onayı, 1/3 görsel sayısı, işleme eksikliğinde API'ye gitmeme, yarım işte durma, JSON plan, sprite ayırma ve ZIP akışı test edildi. Gerçek Gemini anahtarı bulunmadığı için bu oturumda Google'dan ücretli görsel alınmadı. Gerçek modelin sanat/animasyon kalitesi ve Unity Editor derlemesi hâlâ doğrulanmalıdır.
 
 Kaynaklar: [Google fiyatlandırması](https://ai.google.dev/gemini-api/docs/pricing), [Görsel üretimi](https://ai.google.dev/gemini-api/docs/generate-content/image-generation), [Yapılandırılmış yanıtlar](https://ai.google.dev/gemini-api/docs/generate-content/structured-output).
+
+
+## Yerel bağlantı ve tanılama (v0.15)
+
+Yerel atölye: `npm start`, ardından `http://127.0.0.1:4317/project.html`.
+Anahtar yapıştırmak yalnızca model bilgisi isteği gönderir; çizim üretmez ve görsel kotasını doğrulamaz.
+
+Node 22.15 ağ proxy ortam değişkenlerini yerleşik fetch içinde otomatik kullanmaz.
+Sunucu `undici` EnvHttpProxyAgent ile mevcut HTTP_PROXY, HTTPS_PROXY ve NO_PROXY ayarlarını kullanır.
+TLS doğrulaması korunur, başarısız ücretli istekler otomatik tekrarlanmaz.
+Bağımlılıklar `npm install` ile kurulur. Yalnızca yerel ağ bileşenini ayrı kurmak gerekirse:
+`npm install --prefix .local/network-runtime --no-audit --no-fund undici@7.30.5`.
+
+`CF_DIAGNOSTICS=1` ile başlatılan yerel sunucu yalnızca istek yolu, HTTP durumu ve güvenli hata kodunu gösterir.
+Anahtar, istek gövdesi veya ham Google hata içeriği yazdırılmaz.
+Google HTTP 400 içindeki API_KEY_INVALID bilgisi artık model hatası yerine anahtar hatası olarak gösterilir.

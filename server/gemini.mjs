@@ -1,5 +1,6 @@
 import {HttpError,STYLES,VIEWS,decodePng} from './domain.mjs';
 import {geminiFailure} from './gemini-diagnostics.mjs';
+import {providerFetch,providerConnectionFailure} from './provider-network.mjs';
 
 export const DEFAULT_GEMINI_IMAGE_MODEL='gemini-nano-banana-2.1';
 export function userGeminiKey(value){
@@ -13,7 +14,7 @@ export function geminiImagePrompt(brief,direction,isEdit=false){
   return `Draw exactly ONE original adult humanoid game character, full body from the complete head to both boot soles. Neutral standing pose, separated arms, visible hands, clear silhouette. Center the character with generous empty padding. No cropping, no outfit-only display, no multiple views, no text, no signature. Camera: ${view}.\nCharacter: ${brief.name}. Description (may be Turkish): ${brief.description}\nStyle: ${STYLES[brief.style]}. Palette guidance: ${brief.palette.join(', ')}.\nUse a flat pure white background without shadow, floor, checkerboard or scenery; background will be removed locally. ${isEdit?'Use the supplied character as identity reference. Preserve face, outfit, proportions, colors and equipment while following the requested camera view.':''}\n${brief.revision?`Requested edit: ${brief.revision}`:''}`;
 }
 
-export async function generateGeminiImages({brief,reference,production=false,apiKey,model=DEFAULT_GEMINI_IMAGE_MODEL,fetchImpl=fetch,onImage}){
+export async function generateGeminiImages({brief,reference,production=false,apiKey,model=DEFAULT_GEMINI_IMAGE_MODEL,fetchImpl=providerFetch,onImage}){
   const views=[],directions=production?['front','side','back']:[brief.view];
   for(const [index,direction] of directions.entries()){
     const ref=index===0?reference:views[0].image;
@@ -32,7 +33,7 @@ export async function generateGeminiImages({brief,reference,production=false,api
   return views;
 }
 
-export async function geminiRaster({prompt,reference,apiKey,model=DEFAULT_GEMINI_IMAGE_MODEL,fetchImpl=fetch,imageSize='2K',aspectRatio='1:1'}){
+export async function geminiRaster({prompt,reference,apiKey,model=DEFAULT_GEMINI_IMAGE_MODEL,fetchImpl=providerFetch,imageSize='2K',aspectRatio='1:1'}){
   const parts=[{text:prompt}];
   if(reference){decodePng(reference);parts.push({inlineData:{mimeType:'image/png',data:reference.split(',')[1]}});}
   const result=await geminiContent({apiKey,model,parts,fetchImpl,timeoutMs:240_000,generationConfig:{responseModalities:['TEXT','IMAGE'],imageConfig:{aspectRatio,imageSize}}});
@@ -43,7 +44,7 @@ export async function geminiRaster({prompt,reference,apiKey,model=DEFAULT_GEMINI
 
 // Shared server-side transport. Never retries or switches providers on failure.
 // The caller chooses the modality; this module makes no free-tier promises.
-export async function geminiContent({apiKey,model,parts,generationConfig,fetchImpl=fetch,timeoutMs=90_000}){
+export async function geminiContent({apiKey,model,parts,generationConfig,fetchImpl=providerFetch,timeoutMs=90_000}){
   if(!apiKey?.trim())throw new HttpError(503,'Gemini anahtarı eksik. Kendi API anahtarını bağlantı alanına gir.');
   if(typeof model!=='string'||!/^gemini-[a-z0-9._-]{1,90}$/i.test(model))throw new HttpError(503,'Gemini model adı geçersiz. Sunucu ayarını kontrol et.');
   let response;
@@ -52,7 +53,7 @@ export async function geminiContent({apiKey,model,parts,generationConfig,fetchIm
       method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey.trim()},
       body:JSON.stringify({contents:[{role:'user',parts}],generationConfig}),signal:AbortSignal.timeout(timeoutMs)
     });
-  }catch(error){throw new HttpError(error.name==='TimeoutError'?504:502,error.name==='TimeoutError'?'Gemini isteği zaman aşımına uğradı. Yeniden denemeden önce kullanımını kontrol et.':'Gemini servisine bağlanılamadı.');}
+  }catch(error){throw providerConnectionFailure(error);}
   if(!response.ok){
     throw await geminiFailure(response,model);
   }
