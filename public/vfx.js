@@ -13,10 +13,24 @@ export const PRESETS={
   aras:{archetype:'shield',particles:'embers',core:'#fff6df',glow:'#e8bd74',accent:'#ff9a3c',intensity:1},
   veyra:{archetype:'orb',particles:'shards',core:'#eef0ff',glow:'#b49aef',accent:'#4b5cff',intensity:1.15}
 };
+// Gemini-designed body motion for the cast clip: keyframes of arm angles in degrees.
+// shoulder: 0 = arm relaxed as painted, 90 = straight out to the side, 180 = straight up.
+// elbow: 0 = straight, 150 = fully folded (hand toward the head). lean: degrees, + toward the throw.
+// crouch: -1 rise on toes … +1 deep crouch. lead = the throwing arm.
+export const MOTION_FIELDS=['leadShoulder','leadElbow','offShoulder','offElbow','lean','crouch'];
+const MOTION_RANGE={leadShoulder:[-30,200],leadElbow:[0,150],offShoulder:[-30,200],offElbow:[0,150],lean:[-20,20],crouch:[-1,1]};
+const REST={leadShoulder:0,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0};
+export function normalizeMotion(m){
+  if(!m||!Array.isArray(m.keys))return null;
+  const keys=m.keys.filter(k=>k&&Number.isFinite(Number(k.t))).map(k=>{const out={t:clamp(Number(k.t),0,1)};for(const f of MOTION_FIELDS){const n=Number(k[f]);out[f]=Number.isFinite(n)?clamp(n,...MOTION_RANGE[f]):0;}return out;}).sort((a,b)=>a.t-b.t);
+  if(keys.length<3||keys.length>12)return null;
+  if(keys[0].t>0)keys.unshift({t:0,...REST});if(keys.at(-1).t<1)keys.push({t:1,...REST});
+  return {keys};
+}
 export function normalizeVfx(input,fallbackGlow='#73d9c5'){
   const v=input&&typeof input==='object'?input:{},color=c=>typeof c==='string'&&HEX.test(c)?c.toLowerCase():null;
   const glow=color(v.glow)||color(fallbackGlow)||'#73d9c5',intensity=Number(v.intensity);
-  return {archetype:ARCHETYPES.includes(v.archetype)?v.archetype:'projectile',particles:PARTICLES.includes(v.particles)?v.particles:'motes',core:color(v.core)||'#ffffff',glow,accent:color(v.accent)||glow,intensity:Number.isFinite(intensity)?clamp(intensity,.5,1.5):1};
+  return {archetype:ARCHETYPES.includes(v.archetype)?v.archetype:'projectile',particles:PARTICLES.includes(v.particles)?v.particles:'motes',core:color(v.core)||'#ffffff',glow,accent:color(v.accent)||glow,intensity:Number.isFinite(intensity)?clamp(intensity,.5,1.5):1,...(normalizeMotion(v.motion)?{motion:normalizeMotion(v.motion)}:{})};
 }
 // Anticipation gathers energy, a short flash releases it, the effect sustains, then dissipates.
 export function vfxTimeline(phase){

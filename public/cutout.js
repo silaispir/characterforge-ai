@@ -3,7 +3,7 @@ import {poseMatrices} from './mesh.js';
 export function renderCutoutFrame(canvas,cutout,settings,clip,phase,{flip=false,pixel=false,guides=false}={}){
   const c=canvas.getContext('2d'),size=canvas.width,[bx,by,x1,y1]=cutout.bounds,bw=x1-bx,bh=y1-by;
   const scale=Math.min(size*.65/bw,size*.72/bh),w=bw*scale,h=bh*scale;
-  const pose=poseMatrices(clip,phase,settings.amount,settings.rig,settings.stride??.9,{castStyle:settings.castStyle,layered:true});
+  const pose=poseMatrices(clip,phase,settings.amount,settings.rig,settings.stride??.9,{castStyle:settings.castStyle,motion:settings.castMotion||null,layered:true});
   c.clearRect(0,0,size,size);c.imageSmoothingEnabled=!pixel;
   // Legs and arms behind the torso; body silhouette remains a rigid layer.
   const order=[8,9,6,7,4,5,2,3,1,0];

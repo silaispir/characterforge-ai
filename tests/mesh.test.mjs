@@ -101,3 +101,15 @@ test('arm layer split: arm pixels move to their own layer, stray fragments stay 
   const wts=armOnlyWeights({x:.9,y:.4,w:[.2,.3,0,0,.25,.25,0,0,0,0]});assert.ok(Math.abs(wts.reduce((a,b)=>a+b,0)-1)<1e-9);assert.equal(wts[0]+wts[1],0);
   assert.equal(armOnlyWeights({x:.2,y:.9,w:[0,1,0,0,0,0,0,0,0,0]})[2],1);
 });
+
+test('Gemini motion keyframes drive shoulder and elbow: bent wind-up, straight release, rest at both ends',async()=>{
+  const {normalizeMotion}=await import('../public/vfx.js');const {motionPose,poseMatrices}=await import('../public/mesh.js');
+  const motion=normalizeMotion({keys:[{t:.3,leadShoulder:165,leadElbow:120,offShoulder:40,offElbow:30,lean:-8,crouch:.4},{t:.42,leadShoulder:120,leadElbow:10,offShoulder:20,offElbow:20,lean:12,crouch:0},{t:.7,leadShoulder:60,leadElbow:20,offShoulder:10,offElbow:10,lean:6,crouch:0}]});
+  assert.equal(motion.keys[0].t,0);assert.equal(motion.keys.at(-1).t,1);
+  assert.equal(normalizeMotion({keys:[{t:0}]}),null);assert.equal(normalizeMotion({keys:[{t:0,leadShoulder:999},{t:.5},{t:1}]}).keys[0].leadShoulder,200);
+  const wind=motionPose(motion,.3,1,true),rel=motionPose(motion,.42,1,true),rest=motionPose(motion,0,1,true);
+  assert.ok(wind.reach[1]>2.8&&wind.bend[1]>2);assert.ok(rel.bend[1]<.2);assert.deepEqual(rest.reach,[0,0]);
+  const rig={head:.2,hip:.55,arms:.3};const up=poseMatrices('cast',.3,1,rig,.9,{motion,layered:true}),down=poseMatrices('cast',0,1,rig,.9,{motion,layered:true});
+  assert.ok(up.hands[1].y<down.hands[1].y-.3,'lead hand raised');
+  assert.ok(Math.abs(motionPose(motion,.3,1,false).reach[1])<=.13,'mesh-only mode stays fold-free');
+});

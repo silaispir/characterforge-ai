@@ -82,3 +82,11 @@ test('atelier cast sheet: consent and key gates, power choreography in the promp
   assert.equal(r.status,200);assert.equal(r.data.frames.length,8);assert.equal(r.data.vfxLayer,true);assert.equal(calls.length,1);
   const prompt=calls[0].contents[0].parts[0].text;assert.match(prompt,/RAISE A BARRIER/);assert.match(prompt,/NO magic effects/);assert.equal(calls[0].generationConfig.imageConfig.imageSize,'1K');
 });
+
+test('power design asks Gemini for motion keyframes and keeps them',async()=>{
+  const calls=[];const motion={keys:[{t:0,leadShoulder:0,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0},{t:.3,leadShoulder:160,leadElbow:120,offShoulder:30,offElbow:20,lean:-6,crouch:.3},{t:.42,leadShoulder:120,leadElbow:10,offShoulder:15,offElbow:10,lean:10,crouch:0},{t:.7,leadShoulder:60,leadElbow:20,offShoulder:5,offElbow:5,lean:4,crouch:0},{t:1,leadShoulder:0,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0}]};
+  const server=createServer({fetchImpl:async(url,init)=>{calls.push(JSON.parse(init.body));return textResponse({archetype:'projectile',particles:'sparks',core:'#ffffff',glow:'#aa66ff',accent:'#ccccff',intensity:1.2,motion});}});
+  const r=await dispatch(server,{name:'Ay',description:'Mor ay ışığı fırlatır',textConsent:true},'customer-key-123456','/api/power-design');
+  assert.equal(r.status,200);assert.equal(r.data.vfx.motion.keys.length,5);assert.equal(r.data.vfx.motion.keys[1].leadElbow,120);
+  assert.ok(calls[0].generationConfig.responseJsonSchema.required.includes('motion'));assert.match(calls[0].contents[0].parts[0].text,/never a stiff straight stick arm/);
+});

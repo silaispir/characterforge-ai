@@ -51,13 +51,22 @@ export function castPose(style,t,a,layered=false){
   if(!layered)reach=reach.map((v,i)=>Math.max(-.143,Math.min(i?.13:.065,v)));
   return {rootX:rootX*a,rootY:rootY*a,lean:lean*a,reach};
 }
-export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw',layered=false}={}){
+// Plays Gemini-designed keyframes (see normalizeMotion in vfx.js) with eased interpolation.
+export function motionPose(motion,t,a,layered=false){
+  const keys=motion.keys;let i=0;while(i<keys.length-2&&t>keys[i+1].t)i++;
+  const k0=keys[i],k1=keys[i+1],u=k1.t>k0.t?smooth(0,1,(t-k0.t)/(k1.t-k0.t)):0,v=f=>mix(k0[f],k1[f],u),rad=Math.PI/180;
+  const scale=layered?Math.min(1,a/.55):a;
+  let reach=[v('offShoulder')*rad*scale*(v('offShoulder')<100?.6:1),v('leadShoulder')*rad*scale],bend=[v('offElbow')*rad*scale,v('leadElbow')*rad*scale];
+  if(!layered){reach=reach.map((r,i)=>Math.max(-.143,Math.min(i?.13:.065,r)));bend=bend.map(b=>Math.min(.1,b));}
+  return {rootX:0,rootY:.03*v('crouch')*a,lean:v('lean')*rad*.6*a,reach,bend};
+}
+export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw',layered=false,motion=null}={}){
   const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;
   const center={x:.5,y:rig.hip};let rootX=.0015*s*a,rootY=.003*(1-c)*a,lean=.008*s*a,arm=.018*s*a,lift=0,crouch=0;
-  let reach=[0,0];
+  let reach=[0,0],bend=[0,0];
   if(clip==='walk'){rootX=.005*s*a;rootY=.004*(1-Math.cos(t*Math.PI*4))*a;lean=.008*s*a;arm=.11*s*a;}
   if(clip==='cast'){
-    const p=castPose(castStyle,t,a,layered);rootX=p.rootX;rootY=p.rootY;lean=p.lean;arm=0;reach=p.reach;
+    const p=motion?.keys?motionPose(motion,t,a,layered):castPose(castStyle,t,a,layered);rootX=p.rootX;rootY=p.rootY;lean=p.lean;arm=0;reach=p.reach;bend=p.bend||bend;
   }
   if(clip==='jump'){
     const ease=x=>x*x*(3-2*x);
@@ -76,7 +85,8 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw'
   for(const side of [0,1]){
     const mirror=x=>side?1-x:x;
     const shoulder={x:mirror(rig.arms+.04),y:rig.head+.035},elbow={x:mirror(rig.arms*.63),y:(rig.head+rig.hip)/2},wrist={x:mirror(rig.arms*.35),y:rig.hip-.015};
-    const swing=(side?-1:1)*(arm+reach[side]),sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,swing),hand=rotate(rotate(apply(body,wrist),sh,swing),el,(side?1:-1)*(Math.abs(arm)*.18));
+    // The elbow folds toward the body midline: behind the head when the arm is raised, across the waist when low.
+    const swing=(side?-1:1)*(arm+reach[side]),sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,swing),hand=rotate(rotate(apply(body,wrist),sh,swing),el,(side?1:-1)*(Math.abs(arm)*.18)+(side?-1:1)*bend[side]*Math.max(-1,Math.min(1,(reach[side]-Math.PI/2)/.7)));
     matrices.push(bone(shoulder,elbow,sh,el),bone(elbow,wrist,el,hand));
     hands.push(hand);
   }
@@ -89,7 +99,7 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw'
     const ik=clip==='walk'?{joint:{x:mix(h.x,target.x,.5),y:mix(h.y,target.y,.5)},end:target}:solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1);
     matrices.push(projectedLeg(hip,knee,h,ik.joint),projectedLeg(knee,foot,ik.joint,ik.end));feet.push(ik.end);
   }
-  return {matrices,feet,hands};
+  return {matrices,feet,hands,armsBehind:[0,1].map(i=>clip==='cast'&&reach[i]>2.1&&bend[i]>1.1)};
 }
 export function deformPoint(x,y,weights,matrices){let px=0,py=0;for(let i=0;i<weights.length;i++){const m=matrices[i],w=weights[i];px+=w*(m[0]*x+m[2]*y+m[4]);py+=w*(m[1]*x+m[3]*y+m[5]);}return {x:px,y:py};}
 
@@ -137,8 +147,10 @@ function createRenderer(){
   gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.disable(gl.DEPTH_TEST);
   const cols=36,rows=60,indices=[];
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const i=y*(cols+1)+x;indices.push(i,i+1,i+cols+1,i+1,i+cols+2,i+cols+1);}
+  // Per-side index buffers (columns left/right of the rig midline) let one arm go behind the body.
+  const halves=[0,1].map(side=>{const list=[];for(let y=0;y<rows;y++)for(let x=side?cols/2:0;x<(side?cols:cols/2);x++){const i=y*(cols+1)+x;list.push(i,i+1,i+cols+1,i+1,i+cols+2,i+cols+1);}const buf=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buf);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(list),gl.STATIC_DRAW);return {buf,count:list.length};});
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
-  return {canvas,gl,pos,uv,arm,mode,texture,bodyTexture:gl.createTexture(),armTexture:gl.createTexture(),splitKey:null,cols,rows,indexCount:indices.length,image:null,key:null,vertices:null};
+  return {canvas,gl,pos,uv,arm,mode,texture,index,halves,bodyTexture:gl.createTexture(),armTexture:gl.createTexture(),splitKey:null,cols,rows,indexCount:indices.length,image:null,key:null,vertices:null};
 }
 export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=false,pixel=false,guides=false}={}){
   if(renderer===undefined)renderer=createRenderer();
@@ -148,7 +160,7 @@ export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=fa
   if(r.image!==image){gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);r.image=image;r.key=null;}
   const key=JSON.stringify([bounds,rig]);
   if(r.key!==key){r.key=key;r.vertices=[];const coords=[];for(let y=0;y<=r.rows;y++)for(let x=0;x<=r.cols;x++){const u=x/r.cols,v=y/r.rows;r.vertices.push({x:u,y:v,w:skinWeights(u,v,rig)});coords.push((bounds.x+u*bounds.width)/image.width,(bounds.y+v*bounds.height)/image.height);}gl.bindBuffer(gl.ARRAY_BUFFER,r.uv);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(coords),gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,r.arm);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(r.vertices.map(p=>p.w[2]+p.w[3]+p.w[4]+p.w[5])),gl.STATIC_DRAW);}
-  const layeredArms=clip==='cast'&&settings.armLayer!==false,opts={castStyle:settings.castStyle},pose=poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,opts),armPose=layeredArms?poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,{...opts,layered:true}):null,scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
+  const layeredArms=clip==='cast'&&settings.armLayer!==false,opts={castStyle:settings.castStyle,motion:settings.castMotion||null},pose=poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,opts),armPose=layeredArms?poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,{...opts,layered:true}):null,scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
   const place=list=>{const out=new Float32Array(list.length*2);list.forEach((p,i)=>{let x=size*.5+(p.x-.5)*w;const y=size*.84+(p.y-1)*h;if(flip)x=size-x;out[i*2]=x/size*2-1;out[i*2+1]=1-y/size*2;});return out;};
   const points=r.vertices.map(p=>deformPoint(p.x,p.y,p.w,pose.matrices)),positions=place(points);
   if(r.canvas.width!==size){r.canvas.width=r.canvas.height=size;gl.viewport(0,0,size,size);}
@@ -158,8 +170,12 @@ export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=fa
       r.splitImage=image;r.splitKey=splitKey;}
     for(const tex of [r.bodyTexture,r.armTexture]){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,pixel?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,pixel?gl.NEAREST:gl.LINEAR);}}
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.uniform1f(r.mode,0);if(layeredArms)gl.bindTexture(gl.TEXTURE_2D,r.bodyTexture);gl.bindBuffer(gl.ARRAY_BUFFER,r.pos);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);
-  if(layeredArms){gl.bindTexture(gl.TEXTURE_2D,r.armTexture);gl.bufferData(gl.ARRAY_BUFFER,place(r.vertices.map(p=>deformPoint(p.x,p.y,armOnlyWeights(p),armPose.matrices))),gl.DYNAMIC_DRAW);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);}ctx.drawImage(r.canvas,0,0);ctx.imageSmoothingEnabled=!pixel;
+  gl.uniform1f(r.mode,0);gl.bindBuffer(gl.ARRAY_BUFFER,r.pos);
+  const drawBody=()=>{if(layeredArms)gl.bindTexture(gl.TEXTURE_2D,r.bodyTexture);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);};
+  const drawArms=half=>{gl.bindTexture(gl.TEXTURE_2D,r.armTexture);gl.bufferData(gl.ARRAY_BUFFER,place(r.vertices.map(p=>deformPoint(p.x,p.y,armOnlyWeights(p),armPose.matrices))),gl.DYNAMIC_DRAW);if(half==null)gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);else{gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,r.halves[half].buf);gl.drawElements(gl.TRIANGLES,r.halves[half].count,gl.UNSIGNED_SHORT,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,r.index);}};
+  // A wound-up lead arm (hand folded behind the head) is drawn behind the body, like a real 2D cut-out; the other arm stays in front.
+  const behind=layeredArms?armPose.armsBehind:[false,false];
+  if(behind[0]||behind[1]){for(const i of [0,1])if(behind[i])drawArms(i);drawBody();for(const i of [0,1])if(!behind[i])drawArms(i);}else{drawBody();if(layeredArms)drawArms();}ctx.drawImage(r.canvas,0,0);ctx.imageSmoothingEnabled=!pixel;
   if(guides){ctx.strokeStyle='#caff7970';ctx.lineWidth=.6;ctx.beginPath();for(let y=0;y<=r.rows;y+=4)for(let x=0;x<=r.cols;x++){const i=y*(r.cols+1)+x,p=points[i];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(x===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}for(let x=0;x<=r.cols;x+=3)for(let y=0;y<=r.rows;y++){const p=points[y*(r.cols+1)+x];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(y===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();}
-  return {flip,height:h,hands:(armPose||pose).hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
+  return {flip,height:h,hands:(armPose||pose).hands.map((p,side)=>armPose?.armsBehind?.[side]?{...p,y:Math.min(p.y,-.06)}:p).map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
 }

@@ -18,7 +18,7 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     for(const id of ['animation-play','animation-export','animation-sheet'])$(id).disabled=isBusy()||Boolean(blocked);
   }
   function renderTo(target,v,id,index,guides=false){
-    v={...v,castStyle:choreographyFor(powerSpec(v.power)).pose};
+    {const spec=powerSpec(v.power);v={...v,castStyle:choreographyFor(spec).pose,castMotion:spec.motion||null};}
     if(id==='cast'&&aiCast&&!sheet){drawAiCast(target,v,index,source().flip);return;}
     const s=source(),phase=index/((id==='jump'||id==='cast')?v.count-1:v.count);let anchors;
     if(!sheet&&s.cutout?.review?.warnings?.some(w=>['frame-edge-contact','missing-visible-parts','wide-silhouette-check-anatomy'].includes(w))){target.getContext('2d').clearRect(0,0,target.width,target.height);throw new Error('Bu adayda kesilme veya ayrışmayan uzuv riski var. Animasyon yerine yeni bir aday üret veya düzeltilmiş kareleri içe aktar.');}
