@@ -7,11 +7,16 @@ const HEX=/^#[0-9a-f]{6}$/i;
 export const ARCHETYPES=['projectile','arrow','beam','shield','nova','orb','aura'];
 export const PARTICLES=['motes','sparks','embers','shards','petals'];
 export const ARCHETYPE_LABELS={projectile:'Mermi / küre',arrow:'Enerji oku',beam:'Işın',shield:'Kalkan',nova:'Patlama dalgası',orb:'Yörüngeli küre',aura:'Aura'};
+// Preset motions were designed by Gemini (power-design endpoint) from each power's description
+// and baked in, so the presets animate the same way without an API key.
+// Row: t, leadShoulder, leadElbow, offShoulder, offElbow, lean, crouch (see normalizeMotion).
+const keyframes=(...rows)=>({keys:rows.map(([t,leadShoulder,leadElbow,offShoulder,offElbow,lean,crouch])=>({t,leadShoulder,leadElbow,offShoulder,offElbow,lean,crouch}))});
+const REST_ROW=t=>[t,0,0,0,0,0,0];
 export const PRESETS={
-  luna:{archetype:'projectile',particles:'motes',core:'#f4fffd',glow:'#71e1d2',accent:'#c9d6ff',intensity:1},
-  sera:{archetype:'arrow',particles:'petals',core:'#fbfff2',glow:'#9be38c',accent:'#d99a5b',intensity:1.1},
-  aras:{archetype:'shield',particles:'embers',core:'#fff6df',glow:'#e8bd74',accent:'#ff9a3c',intensity:1},
-  veyra:{archetype:'orb',particles:'shards',core:'#eef0ff',glow:'#b49aef',accent:'#4b5cff',intensity:1.15}
+  luna:{archetype:'projectile',particles:'motes',core:'#f4fffd',glow:'#71e1d2',accent:'#c9d6ff',intensity:1,motion:keyframes(REST_ROW(0),[.2,160,120,40,40,-15,.5],[.42,120,0,-20,10,15,-.2],[.6,60,20,0,0,5,0],REST_ROW(1))},
+  sera:{archetype:'arrow',particles:'petals',core:'#fbfff2',glow:'#9be38c',accent:'#d99a5b',intensity:1.1,motion:keyframes(REST_ROW(0),[.15,90,10,70,140,10,.2],[.36,90,15,85,130,15,.3],[.42,90,5,95,80,0,-.2],[.75,85,20,60,40,-5,0],REST_ROW(1))},
+  aras:{archetype:'shield',particles:'embers',core:'#fff6df',glow:'#e8bd74',accent:'#ff9a3c',intensity:1,motion:keyframes(REST_ROW(0),[.15,80,90,40,70,-10,.3],[.42,100,10,85,95,15,.1],[.75,100,20,80,80,5,0],REST_ROW(1))},
+  veyra:{archetype:'orb',particles:'shards',core:'#eef0ff',glow:'#b49aef',accent:'#4b5cff',intensity:1.15,motion:keyframes(REST_ROW(0),[.2,165,30,165,30,10,.5],[.42,90,10,90,10,-10,-.5],[.7,70,0,70,0,5,0],REST_ROW(1))}
 };
 // Gemini-designed body motion for the cast clip: keyframes of arm angles in degrees.
 // shoulder: 0 = arm relaxed as painted, 90 = straight out to the side, 180 = straight up.

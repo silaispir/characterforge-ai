@@ -90,3 +90,9 @@ test('power design asks Gemini for motion keyframes and keeps them',async()=>{
   assert.equal(r.status,200);assert.equal(r.data.vfx.motion.keys.length,5);assert.equal(r.data.vfx.motion.keys[1].leadElbow,120);
   assert.ok(calls[0].generationConfig.responseJsonSchema.required.includes('motion'));assert.match(calls[0].contents[0].parts[0].text,/never a stiff straight stick arm/);
 });
+
+test('every preset carries its own Gemini-designed motion, released at t=0.42',()=>{
+  const seen=new Set();
+  for(const [id,preset] of Object.entries(PRESETS)){const m=normalizeVfx(preset).motion;assert.ok(m,id);assert.equal(m.keys[0].t,0);assert.equal(m.keys.at(-1).t,1);assert.ok(m.keys.some(k=>k.t===.42),id+' release key');seen.add(JSON.stringify(m.keys));assert.equal(powerSpec({type:id}).motion.keys.length,m.keys.length);}
+  assert.equal(seen.size,4,'motions differ');
+});

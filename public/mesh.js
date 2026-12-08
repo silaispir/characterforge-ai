@@ -56,17 +56,19 @@ export function motionPose(motion,t,a,layered=false){
   const keys=motion.keys;let i=0;while(i<keys.length-2&&t>keys[i+1].t)i++;
   const k0=keys[i],k1=keys[i+1],u=k1.t>k0.t?smooth(0,1,(t-k0.t)/(k1.t-k0.t)):0,v=f=>mix(k0[f],k1[f],u),rad=Math.PI/180;
   const scale=layered?Math.min(1,a/.55):a;
-  let reach=[v('offShoulder')*rad*scale*(v('offShoulder')<100?.6:1),v('leadShoulder')*rad*scale],bend=[v('offElbow')*rad*scale,v('leadElbow')*rad*scale];
+  let reach=[v('offShoulder')*rad*scale*(v('offShoulder')<100?.45:1),v('leadShoulder')*rad*scale],bend=[v('offElbow')*rad*scale,v('leadElbow')*rad*scale];
   if(!layered){reach=reach.map((r,i)=>Math.max(-.143,Math.min(i?.13:.065,r)));bend=bend.map(b=>Math.min(.1,b));}
   return {rootX:0,rootY:.03*v('crouch')*a,lean:v('lean')*rad*.6*a,reach,bend};
 }
 export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw',layered=false,motion=null}={}){
   const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;
   const center={x:.5,y:rig.hip};let rootX=.0015*s*a,rootY=.003*(1-c)*a,lean=.008*s*a,arm=.018*s*a,lift=0,crouch=0;
-  let reach=[0,0],bend=[0,0];
+  let reach=[0,0],bend=[0,0],absolute=false;
+  // Angle of the painted arm away from straight down; motion keyframes are absolute, so subtract it.
+  const rest=Math.atan2(rig.arms*.65+.04,Math.max(.05,rig.hip-rig.head-.05)),toRotation=th=>th-rest*Math.max(0,Math.min(1,th/(Math.PI/2)));
   if(clip==='walk'){rootX=.005*s*a;rootY=.004*(1-Math.cos(t*Math.PI*4))*a;lean=.008*s*a;arm=.11*s*a;}
   if(clip==='cast'){
-    const p=motion?.keys?motionPose(motion,t,a,layered):castPose(castStyle,t,a,layered);rootX=p.rootX;rootY=p.rootY;lean=p.lean;arm=0;reach=p.reach;bend=p.bend||bend;
+    const p=motion?.keys?motionPose(motion,t,a,layered):castPose(castStyle,t,a,layered);rootX=p.rootX;rootY=p.rootY;lean=p.lean;arm=0;reach=p.reach;bend=p.bend||bend;absolute=!!p.bend;
   }
   if(clip==='jump'){
     const ease=x=>x*x*(3-2*x);
@@ -82,11 +84,12 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw'
   body[4]=center.x+rootX-body[0]*center.x-body[2]*center.y;body[5]=center.y+rootY-body[1]*center.x-body[3]*center.y;
   const neck={x:.5,y:rig.head+.03},headEnd={x:.5,y:rig.head-.1},n=apply(body,neck),head=bone(neck,headEnd,n,rotate(apply(body,headEnd),n,-lean*.6));
   const matrices=[head,body],feet=[],hands=[];
+  const armAngle=[0,1].map(i=>absolute?reach[i]:reach[i]+rest),armRot=[0,1].map(i=>absolute?toRotation(reach[i]):reach[i]);
   for(const side of [0,1]){
     const mirror=x=>side?1-x:x;
     const shoulder={x:mirror(rig.arms+.04),y:rig.head+.035},elbow={x:mirror(rig.arms*.63),y:(rig.head+rig.hip)/2},wrist={x:mirror(rig.arms*.35),y:rig.hip-.015};
     // The elbow folds toward the body midline: behind the head when the arm is raised, across the waist when low.
-    const swing=(side?-1:1)*(arm+reach[side]),sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,swing),hand=rotate(rotate(apply(body,wrist),sh,swing),el,(side?1:-1)*(Math.abs(arm)*.18)+(side?-1:1)*bend[side]*Math.max(-1,Math.min(1,(reach[side]-Math.PI/2)/.7)));
+    const swing=(side?-1:1)*(arm+armRot[side]),sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,swing),hand=rotate(rotate(apply(body,wrist),sh,swing),el,(side?1:-1)*(Math.abs(arm)*.18)+(side?-1:1)*bend[side]*Math.max(-1,Math.min(1,(armAngle[side]-Math.PI/2)/.7)));
     matrices.push(bone(shoulder,elbow,sh,el),bone(elbow,wrist,el,hand));
     hands.push(hand);
   }
@@ -99,7 +102,7 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw'
     const ik=clip==='walk'?{joint:{x:mix(h.x,target.x,.5),y:mix(h.y,target.y,.5)},end:target}:solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1);
     matrices.push(projectedLeg(hip,knee,h,ik.joint),projectedLeg(knee,foot,ik.joint,ik.end));feet.push(ik.end);
   }
-  return {matrices,feet,hands,armsBehind:[0,1].map(i=>clip==='cast'&&reach[i]>2.1&&bend[i]>1.1)};
+  return {matrices,feet,hands,armsBehind:[0,1].map(i=>clip==='cast'&&absolute&&(armAngle[i]>2.4||(armAngle[i]>2.1&&bend[i]>1.1)))};
 }
 export function deformPoint(x,y,weights,matrices){let px=0,py=0;for(let i=0;i<weights.length;i++){const m=matrices[i],w=weights[i];px+=w*(m[0]*x+m[2]*y+m[4]);py+=w*(m[1]*x+m[3]*y+m[5]);}return {x:px,y:py};}
 
