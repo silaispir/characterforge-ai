@@ -93,19 +93,52 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw'
 }
 export function deformPoint(x,y,weights,matrices){let px=0,py=0;for(let i=0;i<weights.length;i++){const m=matrices[i],w=weights[i];px+=w*(m[0]*x+m[2]*y+m[4]);py+=w*(m[1]*x+m[3]*y+m[5]);}return {x:px,y:py};}
 
+// Splits a single painted image into an arm layer and a body layer for casting.
+// Arm pixels come from the rig's arm weights. Where an arm covered the cape/torso (opaque pixels
+// continue past it), the hole is filled by blending the colours on either side; where the arm
+// was the outer edge of the silhouette, the hole stays transparent.
+export function splitArmPixels(data,width,height,bounds,rig,threshold=.45){
+  const body=new Uint8ClampedArray(data),arm=new Uint8ClampedArray(data.length),isArm=new Uint8Array(width*height);
+  const {x:bx,y:by,width:bw,height:bh}=bounds;
+  for(let y=Math.max(0,Math.floor(by));y<Math.min(height,Math.ceil(by+bh));y++)for(let x=Math.max(0,Math.floor(bx));x<Math.min(width,Math.ceil(bx+bw));x++){
+    const i=y*width+x;if(data[i*4+3]<8)continue;const w=skinWeights((x-bx)/bw,(y-by)/bh,rig);if(w[2]+w[3]+w[4]+w[5]>threshold)isArm[i]=1;}
+  // Keep only the largest connected arm region per side: stray cape/hair fragments stay on the body.
+  const label=new Int32Array(width*height),sizes=[0],sideOf=[0];let next=1;
+  for(let start=0;start<isArm.length;start++){if(!isArm[start]||label[start])continue;const stack=[start];label[start]=next;let n=0,sx=0;
+    while(stack.length){const i=stack.pop(),x=i%width,y=(i-x)/width;n++;sx+=x;for(const j of [x>0?i-1:-1,x<width-1?i+1:-1,y>0?i-width:-1,y<height-1?i+width:-1])if(j>=0&&isArm[j]&&!label[j]){label[j]=next;stack.push(j);}}
+    sizes.push(n);sideOf.push(sx/n<bx+bw/2?0:1);next++;}
+  const keep=[0,0];for(let k=1;k<next;k++){const side=sideOf[k];if(!keep[side]||sizes[k]>sizes[keep[side]])keep[side]=k;}
+  for(let i=0;i<isArm.length;i++)if(isArm[i]&&label[i]!==keep[0]&&label[i]!==keep[1])isArm[i]=0;
+  for(let i=0;i<isArm.length;i++)if(isArm[i]){arm.set(data.subarray(i*4,i*4+4),i*4);}
+  const cx=bx+bw/2;
+  for(let y=0;y<height;y++){let x=0;while(x<width){if(!isArm[y*width+x]){x++;continue;}let end=x;while(end+1<width&&isArm[y*width+end+1])end++;
+      const left=x-1,right=end+1,innerIsLeft=(x+end)/2>cx,inner=innerIsLeft?left:right,outer=innerIsLeft?right:left,ok=p=>p>=0&&p<width;
+      const pi=ok(inner)?(y*width+inner)*4:-1,po=ok(outer)?(y*width+outer)*4:-1,covered=po>=0&&data[po+3]>128&&pi>=0&&data[pi+3]>128;
+      for(let k=x;k<=end;k++){const o=(y*width+k)*4;if(covered){const t=(k-x+1)/(end-x+2),a=innerIsLeft?t:1-t;for(let c=0;c<4;c++)body[o+c]=data[pi+c]*(1-a)+data[po+c]*a;}else body[o+3]=0;}
+      x=end+1;}}
+  return {body,arm};
+}
+// Arm texels must move rigidly with the arm bones: drop torso/head/leg influence and
+// renormalize; vertices without arm weight follow the upper arm on their side.
+export function armOnlyWeights(p){
+  if(p.armOnly)return p.armOnly;const w=p.w,out=new Array(w.length).fill(0),sum=w[2]+w[3]+w[4]+w[5];
+  if(sum<1e-3)out[p.x<.5?2:4]=1;else for(const i of [2,3,4,5])out[i]=w[i]/sum;
+  return p.armOnly=out;
+}
 let renderer;
 function createRenderer(){
   const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:true,antialias:false});
   if(!gl)return null;
   function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error('Animation shader failed');return s;}
-  const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,'attribute vec2 position; attribute vec2 uv; varying vec2 tex; void main(){gl_Position=vec4(position,0.,1.);tex=uv;}'));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,'precision mediump float; uniform sampler2D image; varying vec2 tex; void main(){gl_FragColor=texture2D(image,tex);}'));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error('Animation program failed');gl.useProgram(program);
-  const pos=gl.createBuffer(),uv=gl.createBuffer(),index=gl.createBuffer(),texture=gl.createTexture();
-  for(const [name,buffer] of [['position',pos],['uv',uv]]){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);}
+  const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,'attribute vec2 position; attribute vec2 uv; attribute float arm; varying vec2 tex; varying float m; void main(){gl_Position=vec4(position,0.,1.);tex=uv;m=arm;}'));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,'precision mediump float; uniform sampler2D image; uniform float mode; varying vec2 tex; varying float m; void main(){float a=smoothstep(.38,.62,m);float k=mode<.5?1.:(mode<1.5?1.-a:a);gl_FragColor=texture2D(image,tex)*k;}'));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error('Animation program failed');gl.useProgram(program);
+  const pos=gl.createBuffer(),uv=gl.createBuffer(),arm=gl.createBuffer(),index=gl.createBuffer(),texture=gl.createTexture();
+  for(const [name,buffer,n] of [['position',pos,2],['uv',uv,2],['arm',arm,1]]){gl.bindBuffer(gl.ARRAY_BUFFER,buffer);const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,0,0);}
+  const mode=gl.getUniformLocation(program,'mode');
   gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.disable(gl.DEPTH_TEST);
-  const cols=24,rows=40,indices=[];
+  const cols=36,rows=60,indices=[];
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){const i=y*(cols+1)+x;indices.push(i,i+1,i+cols+1,i+1,i+cols+2,i+cols+1);}
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
-  return {canvas,gl,pos,uv,texture,cols,rows,indexCount:indices.length,image:null,key:null,vertices:null};
+  return {canvas,gl,pos,uv,arm,mode,texture,bodyTexture:gl.createTexture(),armTexture:gl.createTexture(),splitKey:null,cols,rows,indexCount:indices.length,image:null,key:null,vertices:null};
 }
 export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=false,pixel=false,guides=false}={}){
   if(renderer===undefined)renderer=createRenderer();
@@ -114,13 +147,19 @@ export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=fa
   target.dataset.renderer='mesh';const r=renderer,{gl}=r,rig=settings.rig;
   if(r.image!==image){gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);r.image=image;r.key=null;}
   const key=JSON.stringify([bounds,rig]);
-  if(r.key!==key){r.key=key;r.vertices=[];const coords=[];for(let y=0;y<=r.rows;y++)for(let x=0;x<=r.cols;x++){const u=x/r.cols,v=y/r.rows;r.vertices.push({x:u,y:v,w:skinWeights(u,v,rig)});coords.push((bounds.x+u*bounds.width)/image.width,(bounds.y+v*bounds.height)/image.height);}gl.bindBuffer(gl.ARRAY_BUFFER,r.uv);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(coords),gl.STATIC_DRAW);}
-  const pose=poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,{castStyle:settings.castStyle}),scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
-  const points=r.vertices.map(p=>deformPoint(p.x,p.y,p.w,pose.matrices)),positions=new Float32Array(points.length*2);
-  points.forEach((p,i)=>{let x=size*.5+(p.x-.5)*w;const y=size*.84+(p.y-1)*h;if(flip)x=size-x;positions[i*2]=x/size*2-1;positions[i*2+1]=1-y/size*2;});
+  if(r.key!==key){r.key=key;r.vertices=[];const coords=[];for(let y=0;y<=r.rows;y++)for(let x=0;x<=r.cols;x++){const u=x/r.cols,v=y/r.rows;r.vertices.push({x:u,y:v,w:skinWeights(u,v,rig)});coords.push((bounds.x+u*bounds.width)/image.width,(bounds.y+v*bounds.height)/image.height);}gl.bindBuffer(gl.ARRAY_BUFFER,r.uv);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(coords),gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,r.arm);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(r.vertices.map(p=>p.w[2]+p.w[3]+p.w[4]+p.w[5])),gl.STATIC_DRAW);}
+  const layeredArms=clip==='cast'&&settings.armLayer!==false,opts={castStyle:settings.castStyle},pose=poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,opts),armPose=layeredArms?poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,{...opts,layered:true}):null,scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
+  const place=list=>{const out=new Float32Array(list.length*2);list.forEach((p,i)=>{let x=size*.5+(p.x-.5)*w;const y=size*.84+(p.y-1)*h;if(flip)x=size-x;out[i*2]=x/size*2-1;out[i*2+1]=1-y/size*2;});return out;};
+  const points=r.vertices.map(p=>deformPoint(p.x,p.y,p.w,pose.matrices)),positions=place(points);
   if(r.canvas.width!==size){r.canvas.width=r.canvas.height=size;gl.viewport(0,0,size,size);}
   gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,pixel?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,pixel?gl.NEAREST:gl.LINEAR);
-  gl.bindBuffer(gl.ARRAY_BUFFER,r.pos);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);ctx.drawImage(r.canvas,0,0);ctx.imageSmoothingEnabled=!pixel;
+  if(layeredArms){const splitKey=JSON.stringify([bounds,rig]);if(r.splitImage!==image||r.splitKey!==splitKey){const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(image,0,0);const src=x.getImageData(0,0,c.width,c.height),parts=splitArmPixels(src.data,c.width,c.height,bounds,rig);
+      for(const [tex,pixels] of [[r.bodyTexture,parts.body],[r.armTexture,parts.arm]]){gl.bindTexture(gl.TEXTURE_2D,tex);for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,new ImageData(pixels,c.width,c.height));}
+      r.splitImage=image;r.splitKey=splitKey;}
+    for(const tex of [r.bodyTexture,r.armTexture]){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,pixel?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,pixel?gl.NEAREST:gl.LINEAR);}}
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1f(r.mode,0);if(layeredArms)gl.bindTexture(gl.TEXTURE_2D,r.bodyTexture);gl.bindBuffer(gl.ARRAY_BUFFER,r.pos);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);
+  if(layeredArms){gl.bindTexture(gl.TEXTURE_2D,r.armTexture);gl.bufferData(gl.ARRAY_BUFFER,place(r.vertices.map(p=>deformPoint(p.x,p.y,armOnlyWeights(p),armPose.matrices))),gl.DYNAMIC_DRAW);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);}ctx.drawImage(r.canvas,0,0);ctx.imageSmoothingEnabled=!pixel;
   if(guides){ctx.strokeStyle='#caff7970';ctx.lineWidth=.6;ctx.beginPath();for(let y=0;y<=r.rows;y+=4)for(let x=0;x<=r.cols;x++){const i=y*(r.cols+1)+x,p=points[i];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(x===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}for(let x=0;x<=r.cols;x+=3)for(let y=0;y<=r.rows;y++){const p=points[y*(r.cols+1)+x];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(y===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();}
-  return {flip,height:h,hands:pose.hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
+  return {flip,height:h,hands:(armPose||pose).hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
 }

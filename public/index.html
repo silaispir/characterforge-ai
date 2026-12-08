@@ -82,6 +82,19 @@
           <div class="export-detail"><span>Filtreleme</span><strong id="filter-value">Point · Pixel Art</strong></div><div class="export-detail"><span>Arka plan</span><strong>Kaynak alfa kanalı</strong></div><div class="export-detail"><span>Bu paket</span><strong>Tek kare sprite</strong></div>
           <button id="export-button" class="button unity-button"><span>⇩</span> Unity paketini indir</button><button id="png-button" class="button plain-button">Yalnızca PNG indir</button><p class="export-hint">ZIP’i aç, Assets klasörünü Unity projenin içine kopyala.</p>
         </section>
+        <section id="model3d-panel" class="panel export-panel" aria-labelledby="model3d-heading"><div class="panel-heading"><h2 id="model3d-heading">3D modele dönüştür</h2><span class="unity-symbol">⬢</span></div><div class="export-summary"><span class="file-icon">GLB</span><div><strong>Dokulu 3D karakter</strong><small>Tripo · kendi anahtarınla · iskelet + animasyon</small></div></div>
+          <p class="export-hint">Önizlemedeki karakter Tripo’ya gönderilir. Yaklaşık ücretler: model ~$0.40, iskelet ~$0.25, animasyon başına ~$0.10. Başarısız görevler iade edilir. Uygulama sana kredi satmaz.</p>
+          <label for="tripo-key">Tripo API anahtarın</label><input id="tripo-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="tsk_…"><small>Yalnızca bu sekmede tutulur, kaydedilmez. <a href="https://developers.tripo3d.ai/en/keys" target="_blank" rel="noopener noreferrer">Tripo’dan anahtar oluştur</a></small>
+          <button id="tripo-balance" type="button" class="button plain-button">Bakiyemi kontrol et (ücretsiz)</button>
+          <label for="tripo-quality">Doku kalitesi</label><select id="tripo-quality"><option value="standard">Standart</option><option value="detailed">Ayrıntılı</option></select>
+          <label class="guide-toggle"><input id="tripo-model-consent" type="checkbox"> ~$0.40 ücretli 3D model isteğini onaylıyorum</label><button id="tripo-model" type="button" class="button secondary">1 · 3D model üret</button>
+          <label class="guide-toggle"><input id="tripo-rig-consent" type="checkbox"> ~$0.25 ücretli iskelet isteğini onaylıyorum</label><button id="tripo-rig" type="button" class="button secondary">2 · İskelet ekle (Mixamo uyumlu)</button>
+          <fieldset class="tripo-animations"><legend>3 · Animasyonlar (en fazla 5)</legend><div id="tripo-animations"></div></fieldset>
+          <label class="guide-toggle"><input id="tripo-anim-consent" type="checkbox"> <span id="tripo-anim-consent-label"></span></label><button id="tripo-animate" type="button" class="button secondary">Animasyonları uygula</button>
+          <p id="tripo-status" class="export-hint" aria-live="polite">Anahtarını gir, sonra adımları sırayla çalıştır. Durum sorguları ücretsizdir.</p>
+          <img id="tripo-preview" class="tripo-preview" alt="Tripo 3D model önizlemesi" hidden>
+          <div id="tripo-downloads" class="tripo-downloads"></div><button id="tripo-reset" type="button" class="button plain-button" hidden>3D görevlerini temizle</button>
+        </section>
         <section class="panel samples-panel" aria-labelledby="samples-heading"><div class="panel-heading"><h2 id="samples-heading">Bir kıvılcımla başla</h2><span>✧</span></div><p>Atölyeyi hazır örneklerle keşfet.</p><div id="sample-grid" class="sample-grid"></div><div class="sample-disclaimer">Örnekler kodla çizilmiş demo sprite’lardır. AI çıktısı değildir.</div></section>
         <div class="roadmap-card"><span class="roadmap-icon">◇</span><div><strong>Bir dünya, aynı görsel dil.</strong><p>Üretilen çizimleri ve hareketleri incele, uygun taslakları Unity’ye taşı.</p><span>GELİŞTİRME ROTASI</span></div></div>
       </aside>

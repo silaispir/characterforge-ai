@@ -145,7 +145,7 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
       blob(c,body.x,body.y,(12+50*k)*u,[[0,col.core(.35*a*(1-k))],[.5,col.glow(.3*a)],[1,col.glow(0)]]);
       for(let i=0;i<22;i++){const ang=rand()*Math.PI*2,d=(8+rand()*55)*u*k;particle(c,s.particles,col,body.x+Math.cos(ang)*d,body.y+Math.sin(ang)*d*.7,1.1*u,ang,a*(1-k*.7),1.6);}}
   }else if(s.archetype==='orb'){
-    const grow=smooth(.18,.5,phase),fly=smooth(.5,.76,phase),hx=hand.x+dir*(4+6*grow)*u,hy=hand.y-(10+14*grow)*u,ox=hx+(end.x-hx)*fly,oy=hy+(end.y-hy)*fly-Math.sin(fly*Math.PI)*10*u,a=(t.sustain+t.charge*.6)*(1-smooth(.74,.8,phase)),R=(4+10*grow)*u*(1+.15*Math.sin(phase*30)*t.sustain);
+    const grow=smooth(.18,.5,phase),fly=smooth(.5,.76,phase),hx=hand.x+dir*(4+6*grow)*u,hy=hand.y-(10+14*grow)*u,ox=hx+(end.x-hx)*fly,oy=Math.max(H*.14,hy+(end.y-hy)*fly-Math.sin(fly*Math.PI)*10*u),a=(t.sustain+t.charge*.6)*(1-smooth(.74,.8,phase)),R=(4+10*grow)*u*(1+.15*Math.sin(phase*30)*t.sustain);
     if(a>.02){blob(c,ox,oy,R*3.2,[[0,col.glow(.6*a)],[.4,col.accent(.3*a)],[1,col.glow(0)]]);
       c.save();c.globalCompositeOperation='source-over';c.fillStyle=`rgba(14,14,30,${.92*a})`;c.beginPath();c.arc(ox,oy,R,0,Math.PI*2);c.fill();c.restore();
       c.lineWidth=Math.max(1,1.6*u);c.strokeStyle=col.core(.95*a);c.beginPath();c.arc(ox,oy,R,0,Math.PI*2);c.stroke();

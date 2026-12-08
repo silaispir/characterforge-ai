@@ -5,6 +5,7 @@ import { createAnimationEditor } from './animation-editor.js';
 import { WORLD, CAST } from './world.js';
 import { createTestScene } from './test-scene.js';
 import { POWER_COLORS } from './powers.js';
+import {createModel3d} from './model3d.js';
 const $=id=>document.getElementById(id);
 const state={style:'pixel',imageStyle:'pixel',image:null,source:'demo',sourceWidth:64,sourceHeight:64,reference:null,flip:false,zoom:1,configured:false,busy:false,sampleId:'witch',createdAt:null,model:null,id:null,provider:'local',boundsImage:null,bounds:null,generation:null,promptTruncated:false,assetKit:null,cutout:null,kitDirection:'front'};
 const canvas=$('character-canvas'), ctx=canvas.getContext('2d');
@@ -254,6 +255,7 @@ $('cancel-delete').addEventListener('click',()=>$('confirm-dialog').close());$('
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!document.querySelector('dialog[open]')){e.preventDefault();generate();}});
 window.addEventListener('beforeunload',e=>{if(state.busy){e.preventDefault();e.returnValue='';}});
 animator=createAnimationEditor({source:()=>{if(state.image)refreshBounds();return {image:state.image,bounds:state.bounds||{x:0,y:0,width:state.sourceWidth,height:state.sourceHeight},flip:state.flip,pixel:state.imageStyle==='pixel',style:state.imageStyle,source:state.source,cutout:state.source==='ai'?state.cutout:null};},toast,download,filename,brief,validBrief,isBusy:()=>state.busy,geminiKey:()=>geminiUserKey,referenceImage:()=>state.image?rawImageData():null});
+createModel3d({root:document,image:()=>state.image?rawImageData():null,toast,download,filename});
 const gallery=document.createElement('div');gallery.className='concept-gallery';
 for(const actor of CAST){
   for(const host of [gallery,$('world-cast')]){const button=document.createElement('button');button.className='concept-card';button.dataset.concept=actor.id;button.setAttribute('aria-label',actor.name+' karakterini aç');const img=document.createElement('img');img.src=actor.image;img.alt=actor.name;const name=document.createElement('strong');name.textContent=actor.name;const role=document.createElement('small');role.textContent=actor.title;button.append(img,name,role);button.addEventListener('click',()=>useConcept(actor.id).catch(()=>toast('Konsept açılamadı.',true)));host.append(button);}

@@ -1,4 +1,5 @@
 import {designPower,validatePowerDesignRequest} from './power-design.mjs';
+import {userTripoKey,tripoBalance,startModel,startRig,startAnimations,validateAnimations,taskStatus,taskModel,taskPreview,TRIPO_PRICES,TRIPO_ANIMATIONS} from './tripo.mjs';
 import {validateCastSheetRequest,castAnimation} from './project.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -135,6 +136,17 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
         if(input.textConsent!==true)throw new HttpError(400,'Plan için bir Gemini metin isteğini onayla.');
         if(generating)throw new HttpError(429,'Başka bir üretim sürüyor.');generating=true;
         try{const planModelId=(await resolveModels(key)).plan,plan=await planProject(request,{apiKey:key,model:planModelId,fetchImpl});return json(res,200,{plan,model:planModelId,billing:{account:'user-owned-key',textRequests:1}});}finally{generating=false;}
+      }
+      if(req.method==='POST'&&url.pathname.startsWith('/api/3d/')){
+        const input=await body(req,30*1024*1024),key=userTripoKey(req.headers['x-tripo-api-key']),route=url.pathname.slice(8),consent=input.billingConsent===true;
+        if(route==='balance')return json(res,200,{...await tripoBalance({apiKey:key,fetchImpl}),prices:TRIPO_PRICES,animations:TRIPO_ANIMATIONS});
+        if(route==='model'){if(!consent)throw new HttpError(400,'3D model üretimi için ücret onayını işaretle.');return json(res,200,{...await startModel({apiKey:key,fetchImpl,image:input.image,quality:input.quality}),estimatedCost:TRIPO_PRICES.model});}
+        if(route==='rig'){if(!consent)throw new HttpError(400,'İskelet ekleme için ücret onayını işaretle.');return json(res,200,{...await startRig({apiKey:key,fetchImpl,modelTask:input.modelTask}),estimatedCost:TRIPO_PRICES.rig});}
+        if(route==='animate'){const list=validateAnimations(input.animations);if(!consent||input.approvedAnimations!==list.length)throw new HttpError(400,'Seçilen animasyon sayısı için ücret onayını işaretle.');return json(res,200,{...await startAnimations({apiKey:key,fetchImpl,rigTask:input.rigTask,animations:list}),estimatedCost:+(TRIPO_PRICES.animation*list.length).toFixed(2)});}
+        if(route==='task')return json(res,200,await taskStatus({apiKey:key,fetchImpl,id:input.taskId}));
+        if(route==='preview')return json(res,200,await taskPreview({apiKey:key,fetchImpl,id:input.taskId}));
+        if(route==='download'){const bytes=await taskModel({apiKey:key,fetchImpl,id:input.taskId});res.writeHead(200,{...headers,'Content-Type':'model/gltf-binary','Content-Disposition':'attachment; filename="character.glb"'});return res.end(bytes);}
+        throw new HttpError(404,'Bilinmeyen 3D işlemi.');
       }
       if(req.method==='POST'&&url.pathname==='/api/power-design'){
         const input=await body(req,16*1024),request=validatePowerDesignRequest(input),key=userGeminiKey(req.headers['x-gemini-api-key']);

@@ -84,3 +84,20 @@ test('every cast choreography closes its loop, never folds the single-image mesh
   const throwUp=castPose('throw',.3,.65,true),raise=castPose('raise',.3,.65,true),guard=castPose('guard',.6,.65,true);
   assert.ok(throwUp.reach[1]>throwUp.reach[0]+1,'throw raises one arm');assert.ok(Math.abs(raise.reach[0]-raise.reach[1])<.2&&raise.reach[0]>1.5,'orb raises both arms overhead');assert.notDeepEqual(guard,raise);
 });
+test('arm layer split: arm pixels move to their own layer, stray fragments stay on the body and edge holes become transparent',async()=>{
+  const {splitArmPixels,armOnlyWeights}=await import('../public/mesh.js');
+  const w=100,h=100,data=new Uint8ClampedArray(w*h*4),put=(x,y,c)=>{const o=(y*w+x)*4;data[o]=c[0];data[o+1]=c[1];data[o+2]=c[2];data[o+3]=255;};
+  const r={head:.22,hip:.51,arms:.12};
+  for(let y=5;y<95;y++)for(let x=25;x<75;x++)put(x,y,[100,0,100]);          // torso
+  for(let y=26;y<50;y++)for(let x=92;x<98;x++)put(x,y,[250,250,250]);       // right arm at the edge
+  for(let y=26;y<50;y++)for(let x=3;x<9;x++)put(x,y,[250,250,250]);         // left arm at the edge
+  for(let y=30;y<32;y++)for(let x=0;x<2;x++)put(x,y,[100,0,100]);           // a stray cape tip, not connected to the arm
+  const {body,arm}=splitArmPixels(data,w,h,{x:0,y:0,width:w,height:h},r);
+  const at=(buf,x,y)=>Array.from(buf.slice((y*w+x)*4,(y*w+x)*4+4));
+  assert.equal(at(arm,94,40)[3],255);assert.equal(at(arm,5,40)[3],255,'both arms are lifted');
+  assert.equal(at(body,94,40)[3],0);assert.equal(at(body,5,40)[3],0,'edge arms leave transparent holes');
+  assert.equal(at(arm,50,40)[3],0);assert.deepEqual(at(body,50,40),[100,0,100,255],'torso stays on the body');
+  assert.equal(at(arm,0,30)[3],0);assert.equal(at(body,0,30)[3],255,'stray fragment stays on the body');
+  const wts=armOnlyWeights({x:.9,y:.4,w:[.2,.3,0,0,.25,.25,0,0,0,0]});assert.ok(Math.abs(wts.reduce((a,b)=>a+b,0)-1)<1e-9);assert.equal(wts[0]+wts[1],0);
+  assert.equal(armOnlyWeights({x:.2,y:.9,w:[0,1,0,0,0,0,0,0,0,0]})[2],1);
+});
