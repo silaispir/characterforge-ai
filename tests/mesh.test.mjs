@@ -113,3 +113,11 @@ test('Gemini motion keyframes drive shoulder and elbow: bent wind-up, straight r
   assert.ok(up.hands[1].y<down.hands[1].y-.3,'lead hand raised');
   assert.ok(Math.abs(motionPose(motion,.3,1,false).reach[1])<=.13,'mesh-only mode stays fold-free');
 });
+
+test('crouching in a cast keeps the knees in line: legs shorten instead of bowing into an O',async()=>{
+  const {normalizeMotion}=await import('../public/vfx.js');const {poseMatrices,deformPoint,skinWeights}=await import('../public/mesh.js');
+  const motion=normalizeMotion({keys:[{t:.3,crouch:1},{t:.42,crouch:1},{t:.7,crouch:0}]}),rig={head:.25,hip:.55,arms:.3};
+  const pose=poseMatrices('cast',.35,1,rig,.9,{motion,layered:true});
+  for(const x of [.37,.63]){const kneeY=(1+rig.hip)/2,knee=deformPoint(x,kneeY,skinWeights(x,kneeY,rig),pose.matrices),hipP=deformPoint(x,rig.hip+.06,skinWeights(x,rig.hip+.06,rig),pose.matrices),foot=deformPoint(x,.97,skinWeights(x,.97,rig),pose.matrices);
+    const line=hipP.x+(foot.x-hipP.x)*(knee.y-hipP.y)/(foot.y-hipP.y);assert.ok(Math.abs(knee.x-line)<.02,'knee stays near the hip-foot line');}
+});

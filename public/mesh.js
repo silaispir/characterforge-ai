@@ -99,7 +99,10 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw'
     const target={x:foot.x+step.x,y:1-step.lift-lift};
     // In a front view the bent knee projects toward the camera, shortening the
     // painted leg. A large lateral IK bend would stretch neighbouring textures.
-    const ik=clip==='walk'?{joint:{x:mix(h.x,target.x,.5),y:mix(h.y,target.y,.5)},end:target}:solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1);
+    // Crouches and landings keep the leg in the picture plane: the knee goes toward the camera, so the
+    // painted leg only shortens, with a slight outward bow. A full lateral IK bend bows the legs into an O.
+    const reachable=solveTwoBone(h,target,knee.y-hip.y,1-knee.y,side?-1:1),mid={x:mix(h.x,reachable.end.x,.5),y:mix(h.y,reachable.end.y,.5)};
+    const ik=clip==='walk'?{joint:{x:mix(h.x,target.x,.5),y:mix(h.y,target.y,.5)},end:target}:{joint:{x:mix(mid.x,reachable.joint.x,.15),y:mid.y},end:reachable.end};
     matrices.push(projectedLeg(hip,knee,h,ik.joint),projectedLeg(knee,foot,ik.joint,ik.end));feet.push(ik.end);
   }
   return {matrices,feet,hands,armsBehind:[0,1].map(i=>clip==='cast'&&absolute&&(armAngle[i]>2.4||(armAngle[i]>2.1&&bend[i]>1.1)))};
