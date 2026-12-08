@@ -23,6 +23,6 @@ test('connection diagnostics distinguish access denial, TLS and timeout without 
   assert.equal(providerConnectionFailure({name:'TimeoutError'}).status,504);
 });
 test('Google HTTP 400 invalid API key is not mislabeled as an image model error',async()=>{
-  const e=await geminiFailure({status:400,json:async()=>({error:{message:'secret',details:[{reason:'API_KEY_INVALID'}]}})},'gemini-nano-banana-2.1');
+  const e=await geminiFailure({status:400,json:async()=>({error:{message:'secret',details:[{reason:'API_KEY_INVALID'}]}})},'gemini-3.1-flash-image');
   assert.equal(e.diagnostics.code,'invalid-key');assert.equal(e.diagnostics.upstreamStatus,400);assert.ok(!e.message.includes('secret'));
 });

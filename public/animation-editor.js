@@ -32,7 +32,7 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
   }
   function pause(){playing=false;if(raf!=null)cancelAnimationFrame(raf);raf=null;$('animation-play').textContent='Oynat';$('animation-play').setAttribute('aria-pressed','false');}
   function tick(now){
-    const v=settings(),index=Math.floor((now-start)*v.fps/1000);
+    const v=settings(),index=Math.max(0,Math.floor((now-start)*v.fps/1000));
     if((v.clip==='jump'||v.clip==='cast')&&index>=v.count){frame=v.count-1;draw();pause();return;}
     frame=index%v.count;draw();if(playing)raf=requestAnimationFrame(tick);
   }

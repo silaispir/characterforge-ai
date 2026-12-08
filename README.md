@@ -2,6 +2,8 @@
 
 Oyun hikâyesi veya referanstan karakter kadrosu, PNG ve animasyon varlıkları hazırlayan Unity odaklı bir üretim stüdyosu. Ücretsiz yerel Stable Diffusion üretimi, Türkçe betimleme, mevcut PNG üzerinden düzenleme ve Unity’ye sprite paketi aktarımı.
 
+**v0.16:** Animasyon önizlemesinin donması düzeltildi (negatif kare indeksi döngüyü durduruyordu). Gemini model adı artık anahtarın erişebildiği modellerden otomatik seçilir (varsayılan `gemini-3.1-flash-image`; eski `gemini-nano-banana-2.1` adı Google'da yoktu). Plan isteği `responseMimeType` + `responseJsonSchema` kullanır. Görsel işleme `.local/venv` yoksa Pillow kurulu sistem Python'unu kullanır (`CF_PYTHON` ile seçilebilir). Sprite sheet'ler boşluklardan kesilir, kareler ortak ayak çizgisine ve ölçeğe hizalanır. Proje atölyesinde **Görseli dönüştür** modu (fotoğraf/eskiz → hikâyeye uygun oyun karakteri) ve **3D görünümlü render** tarzı eklendi.
+
 **v0.13:** Hazır animasyonları otomatik oynatma, mevcut PNG üzerinden doğrudan AI hareket üretimi, tek karakterlik eksik klip üretimi, güvenli Gemini bağlantı/kota tanısı ve indirilebilir test raporu. [Animasyon hattı ve doğrulama sınırları](ANIMATION-PIPELINE.md).
 
 **v0.12:** Karakter başına ayrı çalışma alanı, PNG/sheet içe aktarımı, kare hizalama ve sıralama, klip başına FPS, sürüm geçmişi, tek karakter/klip AI düzenleme ve Unity aktarımı. [Çalışma alanları](WORKSPACES.md).

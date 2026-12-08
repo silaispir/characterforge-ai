@@ -1,4 +1,4 @@
-export const STYLES = { pixel: 'crisp pixel art with a small deliberate color palette and hard pixel edges', painted: 'hand-painted stylized 2D game art with clean readable forms', ink: 'hand-drawn ink outlines and flat cel-shaded colors' };
+export const STYLES = { pixel: 'crisp pixel art with a small deliberate color palette and hard pixel edges', painted: 'hand-painted stylized 2D game art with clean readable forms', ink: 'hand-drawn ink outlines and flat cel-shaded colors', render3d: 'stylized 3D game character render (modern toon-shaded 3D action/RPG look), clean PBR-like materials, soft studio key light and rim light, rendered as a 2D sprite with no background' };
 export const VIEWS = { front: 'front view, looking at the viewer', side: 'side view, facing right', threequarter: 'three-quarter view, facing slightly right' };
 export class HttpError extends Error { constructor(status, message, diagnostics) { super(message); this.status = status;if(diagnostics)this.diagnostics=diagnostics; } }
 export function validateBrief(input) {

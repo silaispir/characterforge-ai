@@ -12,8 +12,8 @@ test('project planning preserves requested character count and links every power
 });
 test('Gemini project plan is generated as structured data without starting any image request',async()=>{
   const sent=[];const output=await planProject(validateProjectRequest(request),{apiKey:'customer-test',fetchImpl:async(url,init)=>{sent.push(JSON.parse(init.body));return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(plan)}]}}]})};}});
-  assert.equal(output.characters.length,1);assert.equal(sent.length,1);assert.equal(sent[0].generationConfig.responseFormat.text.mimeType,'APPLICATION_JSON');assert.ok(!sent[0].generationConfig.responseModalities);
-  const schema=sent[0].generationConfig.responseFormat.text.schema;
+  assert.equal(output.characters.length,1);assert.equal(sent.length,1);assert.equal(sent[0].generationConfig.responseMimeType,'application/json');assert.ok(!sent[0].generationConfig.responseModalities);
+  const schema=sent[0].generationConfig.responseJsonSchema;
   assert.equal(schema.properties.characters.minItems,1);assert.equal(schema.properties.characters.maxItems,1);
   assert.equal(schema.properties.characters.items.properties.palette.minItems,4);
   assert.equal(schema.properties.characters.items.properties.palette.items.pattern,'^#[a-fA-F0-9]{6}$');

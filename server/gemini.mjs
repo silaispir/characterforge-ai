@@ -2,7 +2,7 @@ import {HttpError,STYLES,VIEWS,decodePng} from './domain.mjs';
 import {geminiFailure} from './gemini-diagnostics.mjs';
 import {providerFetch,providerConnectionFailure} from './provider-network.mjs';
 
-export const DEFAULT_GEMINI_IMAGE_MODEL='gemini-nano-banana-2.1';
+export const DEFAULT_GEMINI_IMAGE_MODEL='gemini-3.1-flash-image';
 export function userGeminiKey(value){
   if(typeof value!=='string'||!value.trim())throw new HttpError(401,'Kendi Gemini API anahtarını bağlantı alanına gir. Kullanım ücreti senin Google projenize aittir.');
   const key=value.trim();if(key.length<16||key.length>512||!/^(?:AQ\.)?[A-Za-z0-9_-]+$/.test(key))throw new HttpError(400,'Gemini API anahtarı biçimi geçersiz.');
@@ -11,7 +11,7 @@ export function userGeminiKey(value){
 
 export function geminiImagePrompt(brief,direction,isEdit=false){
   const view=direction==='back'?'strict rear view from behind, face not visible':VIEWS[direction]||VIEWS.front;
-  return `Draw exactly ONE original adult humanoid game character, full body from the complete head to both boot soles. Neutral standing pose, separated arms, visible hands, clear silhouette. Center the character with generous empty padding. No cropping, no outfit-only display, no multiple views, no text, no signature. Camera: ${view}.\nCharacter: ${brief.name}. Description (may be Turkish): ${brief.description}\nStyle: ${STYLES[brief.style]}. Palette guidance: ${brief.palette.join(', ')}.\nUse a flat pure white background without shadow, floor, checkerboard or scenery; background will be removed locally. ${isEdit?'Use the supplied character as identity reference. Preserve face, outfit, proportions, colors and equipment while following the requested camera view.':''}\n${brief.revision?`Requested edit: ${brief.revision}`:''}`;
+  return `Draw exactly ONE original adult humanoid game character, full body from the complete head to both boot soles. Neutral standing pose, separated arms, visible hands, clear silhouette. Center the character with generous empty padding. No cropping, no outfit-only display, no multiple views, no text, no signature. Camera: ${view}.\nCharacter: ${brief.name}. Description (may be Turkish): ${brief.description}\nStyle: ${STYLES[brief.style]}. Palette guidance: ${brief.palette.join(', ')}.\nUse a flat pure white background without shadow, floor, checkerboard or scenery; background will be removed locally. ${isEdit?(brief.referenceMode==='transform'?'The supplied image is SOURCE MATERIAL, not the final design. It may be a photo, sketch, toy, animal or artwork in any style. TRANSFORM it into the described game character in the requested art style: keep its most recognizable traits (face shape, hair, colors, silhouette, signature items) but redraw it completely as a clean full-body game character following the description.':'Use the supplied character as identity reference. Preserve face, outfit, proportions, colors and equipment while following the requested camera view.'):''}\n${brief.revision?`Requested edit: ${brief.revision}`:''}`;
 }
 
 export async function generateGeminiImages({brief,reference,production=false,apiKey,model=DEFAULT_GEMINI_IMAGE_MODEL,fetchImpl=providerFetch,onImage}){

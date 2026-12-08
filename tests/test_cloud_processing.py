@@ -19,6 +19,17 @@ class CloudProcessingTests(unittest.TestCase):
         result=split_sheet(png_data(sheet));self.assertEqual(len(result['frames']),8);self.assertEqual((result['frameWidth'],result['frameHeight']),(64,128));self.assertEqual(result['warnings'],[])
         for i,data in enumerate(result['frames']):
             f=Image.open(io.BytesIO(base64.b64decode(data.split(',')[1])));self.assertEqual(f.getpixel((30,50))[:3],colors[i]);self.assertEqual(f.getpixel((0,0))[3],0)
+    def test_uneven_model_grid_is_cut_at_gutters_and_feet_share_a_baseline(self):
+        sheet=Image.new('RGB',(256,256),'white');d=ImageDraw.Draw(sheet)
+        # Poses drift across the equal 64px grid lines and stand at different heights.
+        for i in range(8):
+            x=i%4*64+(6 if i%2 else -6)+24;y=i//4*128+(5 if i%2 else 20)
+            d.rectangle((max(0,x),y,max(0,x)+16,y+90),fill=(200,40,40))
+        result=split_sheet(png_data(sheet));bottoms=[]
+        for data in result['frames']:
+            f=Image.open(io.BytesIO(base64.b64decode(data.split(',')[1])));box=f.getchannel('A').getbbox()
+            self.assertIsNotNone(box);self.assertEqual(box[2]-box[0],17);bottoms.append(box[3])
+        self.assertEqual(len(set(bottoms)),1)
     def test_bad_grid_and_empty_frames_are_not_accepted_as_valid_animation(self):
         with self.assertRaises(ValueError):split_sheet(png_data(Image.new('RGB',(255,256),'white')))
         out=split_sheet(png_data(Image.new('RGB',(256,256),'white')));self.assertEqual(len(out['warnings']),8);self.assertEqual(out['warnings'][0]['issue'],'empty-frame')

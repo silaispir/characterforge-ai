@@ -20,7 +20,7 @@ test('HTTP quota-zero details survive the image-processing route and the job sto
  assert.equal(r.status,429);assert.equal(r.data.diagnostics.code,'quota-zero');assert.equal(calls,1);assert.ok(!JSON.stringify(r.data).includes('customer-project-id'));assert.ok(!JSON.stringify(r.data).includes('private-key'));
 });
 test('key inspection endpoint checks credentials without generating an image and rejects absent keys before transport',async()=>{
- let calls=0;const server=createServer({fetchImpl:async(url,init)=>{calls++;assert.ok(url.endsWith('/models/gemini-nano-banana-2.1'));assert.equal(init.body,undefined);return {ok:true,json:async()=>({supportedGenerationMethods:['generateContent']})};}});
+ let calls=0;const server=createServer({fetchImpl:async(url,init)=>{calls++;assert.ok(url.endsWith('/models/gemini-3.1-flash-image'));assert.equal(init.body,undefined);return {ok:true,json:async()=>({supportedGenerationMethods:['generateContent']})};}});
  const missing=await dispatch(server,'/api/gemini/check',{},'');assert.equal(missing.status,401);assert.equal(calls,0);
  const valid=await dispatch(server,'/api/gemini/check',{},'customer-test-only-123456');assert.equal(valid.status,200);assert.equal(valid.data.imageQuotaVerified,false);assert.equal(calls,1);
 });

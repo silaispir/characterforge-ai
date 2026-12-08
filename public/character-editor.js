@@ -54,13 +54,14 @@ function renderStrip(){
 }
 function selectFrame(index){frame=index;playing=false;$('play-pause').textContent='Oynat';$('frame-scrub').value=String(frame);$('frame-x').value=draft[frame]?.x||0;$('frame-y').value=draft[frame]?.y||0;}
 function draw(now){
-  if(images.length){if(playing&&clip())frame=timelineFrame(now-started,Number($('clip-fps').value)||8,images.length,$('clip-loop').checked);const canvas=$('editor-canvas'),ctx=canvas.getContext('2d'),img=images[frame],scale=Math.min(690/img.width,690/img.height),w=img.width*scale,h=img.height*scale;
+  raf=requestAnimationFrame(draw);
+  if(frame>=images.length)frame=0;
+  if(images.length&&images[frame]?.width){if(playing&&clip())frame=timelineFrame(now-started,Number($('clip-fps').value)||8,images.length,$('clip-loop').checked);const canvas=$('editor-canvas'),ctx=canvas.getContext('2d'),img=images[frame],scale=Math.min(690/img.width,690/img.height),w=img.width*scale,h=img.height*scale;
     ctx.clearRect(0,0,768,768);ctx.imageSmoothingEnabled=project?.request.style!=='pixel';
     const paint=(i,alpha)=>{ctx.globalAlpha=alpha;ctx.drawImage(images[i],(768-w)/2+(draft[i].x*scale),(768-h)/2+(draft[i].y*scale),w,h);};
     if($('onion-skin').checked&&images.length>1)paint((frame+images.length-1)%images.length,.2);paint(frame,1);ctx.globalAlpha=1;
     $('frame-readout').textContent=(frame+1)+' / '+images.length;$('frame-scrub').value=String(frame);for(const [i,b] of [...$('frame-strip').children].entries())b.setAttribute('aria-pressed',String(i===frame));
   }
-  raf=requestAnimationFrame(draw);
 }
 async function mutate(action){
   if(busy)return;busy=true;controls();error('');
