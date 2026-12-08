@@ -15,5 +15,5 @@ export function renderCutoutFrame(canvas,cutout,settings,clip,phase,{flip=false,
   }
   if(guides){c.fillStyle='#caff79';for(const layer of cutout.layers){let x=size*.5+(layer.pivot[0]-bx-bw*.5)*scale;if(flip)x=size-x;const y=size*.84+(layer.pivot[1]-y1)*scale;c.beginPath();c.arc(x,y,2,0,Math.PI*2);c.fill();}}
   canvas.dataset.renderer='layered-cutout';
-  return {flip,hands:pose.hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
+  return {flip,height:h,hands:pose.hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
 }

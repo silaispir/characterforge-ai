@@ -1,3 +1,4 @@
+import {normalizeVfx} from '../public/vfx.js';
 import {HttpError,validateBrief,decodePng,slugify} from './domain.mjs';
 import {atlasLayout,CLIPS} from '../public/animation.js';
 export function validateAnimation(input){
@@ -17,7 +18,7 @@ export function validateAnimation(input){
     return {id,loop:id==='idle'||id==='walk',frames:clip.frames.map(data=>{const png=decodePng(data);if(png.width!==size||png.height!==size)throw new HttpError(400,'Kare boyutu uyuşmuyor.');return png.bytes;})};
   });
   if(sheet.bytes.length+clips.reduce((n,c)=>n+c.frames.reduce((sum,f)=>sum+f.length,0),0)>64*1024*1024)throw new HttpError(413,'Animasyon verisi çok büyük. Kare boyutunu azalt.');
-  const power=input.power&&['luna','sera','aras','veyra'].includes(input.power.type)?{type:input.power.type,color:/^#[0-9a-f]{6}$/i.test(input.power.color||'')?input.power.color:null,enabled:input.power.enabled!==false}:null;
+  const power=input.power&&['luna','sera','aras','veyra','custom'].includes(input.power.type)?{type:input.power.type,color:/^#[0-9a-f]{6}$/i.test(input.power.color||'')?input.power.color:null,enabled:input.power.enabled!==false,...(input.power.type==='custom'?{vfx:normalizeVfx(input.power.vfx,input.power.color)}:{})}:null;
   return {brief,slug:slugify(brief.name),size,count,fps,ppu:input.ppu,method,pivotY,layout,power,source:['demo','concept','ai','import'].includes(input.source)?input.source:'import',sheet:sheet.bytes,clips};
 }
 export function animationFiles(out,importer){

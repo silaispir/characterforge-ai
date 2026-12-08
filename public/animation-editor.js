@@ -1,12 +1,14 @@
 import {DEFAULT_RIG,CLIPS,framePlan,atlasLayout,renderFrame} from './animation.js';
 import {sheetRect,drawSheetFrame} from './sheet.js';
 import {POWER_COLORS,renderPower} from './powers.js';
+import {normalizeVfx,ARCHETYPE_LABELS} from './vfx.js';
+import {postJson} from './api-client.js';
 import {renderCutoutFrame} from './cutout.js';
 const $=id=>document.getElementById(id);
-export function createAnimationEditor({source,toast,download,filename,brief,validBrief,isBusy}){
-  let playing=false,raf=null,start=0,frame=0,lastSource=null,lastFlip=null,sheet=null,revision=0;
+export function createAnimationEditor({source,toast,download,filename,brief,validBrief,isBusy,geminiKey=()=>''}){
+  let designedVfx=null,designing=false,playing=false,raf=null,start=0,frame=0,lastSource=null,lastFlip=null,sheet=null,revision=0;
   const canvas=$('animation-canvas');
-  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,stride:Number($('walk-stride').value)/100,power:{type:$('power-profile').value,color:$('power-color').value,enabled:$('power-visible').checked},rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
+  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,stride:Number($('walk-stride').value)/100,power:{type:$('power-profile').value,color:$('power-color').value,enabled:$('power-visible').checked,...($('power-profile').value==='custom'&&designedVfx?{vfx:{...designedVfx,glow:$('power-color').value},brief:$('power-brief').value.trim()}:{})},rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
   function syncMode(){
     $('sheet-clear').hidden=!sheet;$('animation-count').disabled=Boolean(sheet)||isBusy();
     for(const id of ['animation-amount','walk-stride','rig-head','rig-hip','rig-arms','rig-reset','rig-guides'])$(id).disabled=Boolean(sheet)||isBusy();
@@ -38,7 +40,18 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
   }
   $('animation-play').addEventListener('click',()=>{if(isBusy())return;if(playing){pause();return;}playing=true;start=performance.now()-(frame===settings().count-1?0:frame/settings().fps*1000);$('animation-play').textContent='Duraklat';$('animation-play').setAttribute('aria-pressed','true');raf=requestAnimationFrame(tick);});
   for(const id of ['animation-clip','animation-fps','animation-count','animation-size','animation-amount','walk-stride','power-color','power-visible','rig-head','rig-hip','rig-arms','rig-guides','sheet-columns','sheet-frame-count','sheet-rows','sheet-idle','sheet-walk','sheet-jump','sheet-cast','sheet-pivot'])$(id).addEventListener('input',()=>{pause();frame=0;draw();});
-  $('power-profile').addEventListener('change',()=>{$('power-color').value=POWER_COLORS[$('power-profile').value];$('animation-clip').value='cast';pause();frame=0;draw();});
+  $('power-profile').addEventListener('change',()=>{$('power-color').value=$('power-profile').value==='custom'?designedVfx?.glow||'#73d9c5':POWER_COLORS[$('power-profile').value];$('animation-clip').value='cast';pause();frame=0;draw();});
+  function useDesign(vfx){designedVfx=normalizeVfx(vfx);$('power-custom-option').hidden=false;$('power-profile').value='custom';$('power-color').value=designedVfx.glow;$('power-design-status').textContent=`Gemini tasarımı: ${ARCHETYPE_LABELS[designedVfx.archetype]} · ${designedVfx.particles} · yoğunluk ${designedVfx.intensity.toFixed(1)}`;}
+  $('power-design').addEventListener('click',async()=>{
+    if(designing||isBusy())return;const description=$('power-brief').value.trim(),key=geminiKey();
+    if(description.length<8){$('power-design-status').textContent='Önce gücü birkaç kelimeyle anlat.';return;}
+    if(!key){$('power-design-status').textContent='Üretim motoru alanında Gemini seçip kendi anahtarını gir. İstek gönderilmedi.';return;}
+    if(!$('power-design-consent').checked){$('power-design-status').textContent='Ücretli metin isteğini onayla. İstek gönderilmedi.';return;}
+    designing=true;$('power-design').disabled=true;$('power-design-status').textContent='Gemini efekti tasarlıyor…';
+    try{const name=description.split(/[.,;:]/)[0].slice(0,100)||'Güç',data=await postJson('/api/power-design',{name,description,character:brief().name||'',textConsent:true},{key});useDesign(data.vfx);$('animation-clip').value='cast';pause();frame=0;draw();toast('Güç efekti Gemini ile tasarlandı. Oynat ile izle.');}
+    catch(error){$('power-design-status').textContent=error.message;}
+    finally{designing=false;$('power-design').disabled=false;$('power-design-consent').checked=false;}
+  });
   $('animation-frame').addEventListener('input',()=>{pause();frame=Number($('animation-frame').value);draw();});
   $('rig-reset').addEventListener('click',()=>{for(const [key,value] of Object.entries(DEFAULT_RIG))$(`rig-${key}`).value=value*100;pause();frame=0;draw();});
   async function loadSheet(data,name,token){
@@ -74,7 +87,7 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     for(const [id,key,fallback,allowed] of [['animation-clip','clip','idle',CLIPS],['animation-fps','fps',12,[8,12,16]],['animation-count','count',12,[4,6,8,12,16]],['animation-size','size',256,[128,256,512]]])$(id).value=allowed.includes(v[key])?v[key]:fallback;
     $('animation-amount').value=Number.isFinite(v.amount)?Math.max(0,Math.min(100,v.amount*100)):45;
     $('walk-stride').value=Number.isFinite(v.stride)?Math.max(30,Math.min(120,v.stride*100)):90;
-    $('power-profile').value=Object.hasOwn(POWER_COLORS,v.power?.type)?v.power.type:'luna';$('power-color').value=/^#[0-9a-f]{6}$/i.test(v.power?.color||'')?v.power.color:POWER_COLORS[$('power-profile').value];$('power-visible').checked=v.power?.enabled!==false;
+    if(v.power?.type==='custom'&&v.power.vfx){useDesign(v.power.vfx);$('power-brief').value=typeof v.power.brief==='string'?v.power.brief:'';}else{designedVfx=null;$('power-custom-option').hidden=true;$('power-profile').value=Object.hasOwn(POWER_COLORS,v.power?.type)?v.power.type:'luna';}$('power-color').value=/^#[0-9a-f]{6}$/i.test(v.power?.color||'')?v.power.color:designedVfx?.glow||POWER_COLORS[$('power-profile').value];$('power-visible').checked=v.power?.enabled!==false;
     for(const [key,fallback] of Object.entries(DEFAULT_RIG))$(`rig-${key}`).value=Number.isFinite(v.rig?.[key])?v.rig[key]*100:fallback*100;
     frame=0;
     if(v.spriteSheet){const input=v.spriteSheet;$('sheet-columns').value=input.columns;$('sheet-frame-count').value=v.count||input.columns;$('sheet-rows').value=input.rows;CLIPS.forEach((id,i)=>$('sheet-'+id).value=(input.mapping?.[i]??0)+1);$('sheet-pivot').value=input.pivot||'bottom';loadSheet(input.image,input.name||'Kaydedilmiş sprite sheet',token).catch(error=>toast(error.message,true));}

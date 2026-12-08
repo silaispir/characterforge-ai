@@ -1,3 +1,4 @@
+import {designPower,validatePowerDesignRequest} from './power-design.mjs';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -63,7 +64,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
       if (req.headers.origin && req.headers.origin !== origin) throw new HttpError(403, 'Bu kaynaktan istek kabul edilmiyor.');
       const url = new URL(req.url, `http://${req.headers.host}`);
       if(onDiagnostic)res.once('finish',()=>onDiagnostic({path:url.pathname,status:res.statusCode,code:res.diagnosticCode||null}));
-      if(req.cloudMode&&!['/api/status','/api/project-plan','/api/project-sheet','/api/generate','/api/gemini/check'].includes(url.pathname))throw new HttpError(404,'Bu işlem yerel atölyede kullanılabilir. Web sürümünde proje atölyesini kullan.');
+      if(req.cloudMode&&!['/api/status','/api/project-plan','/api/project-sheet','/api/generate','/api/gemini/check','/api/power-design'].includes(url.pathname))throw new HttpError(404,'Bu işlem yerel atölyede kullanılabilir. Web sürümünde proje atölyesini kullan.');
       if(req.method==='POST'&&url.pathname==='/api/gemini/check'){await body(req,1024);const key=userGeminiKey(req.headers['x-gemini-api-key']);const m=await resolveModels(key);return json(res,200,{...await inspectGeminiKey({apiKey:key,model:m.image,fetchImpl}),planModel:m.plan});}
       if (req.method === 'GET' && url.pathname === '/api/local/latest') return json(res, 200, await readLatestLocal());
       if (req.method === 'GET' && url.pathname === '/api/status') return json(res, 200, {
@@ -134,6 +135,12 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
         if(generating)throw new HttpError(429,'Başka bir üretim sürüyor.');generating=true;
         try{const planModelId=(await resolveModels(key)).plan,plan=await planProject(request,{apiKey:key,model:planModelId,fetchImpl});return json(res,200,{plan,model:planModelId,billing:{account:'user-owned-key',textRequests:1}});}finally{generating=false;}
       }
+      if(req.method==='POST'&&url.pathname==='/api/power-design'){
+        const input=await body(req,16*1024),request=validatePowerDesignRequest(input),key=userGeminiKey(req.headers['x-gemini-api-key']);
+        if(input.textConsent!==true)throw new HttpError(400,'Efekt tasarımı için bir Gemini metin isteğini onayla.');
+        const planModelId=(await resolveModels(key)).plan,vfx=await designPower(request,{apiKey:key,model:planModelId,fetchImpl});
+        return json(res,200,{vfx,model:planModelId,billing:{account:'user-owned-key',textRequests:1}});
+      }
       if(req.method==='POST'&&url.pathname==='/api/project-sheet'){
         const input=await body(req),key=userGeminiKey(req.headers['x-gemini-api-key']),plan=validateProjectPlan(input.plan);
         const character=plan.characters.find(c=>c.id===input.characterId),animation=character?.animations.find(a=>a.id===input.animationId);
@@ -142,7 +149,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
         if(generating)throw new HttpError(429,'Başka bir üretim sürüyor.');
         if(!(await cloudReady()))throw new HttpError(503,'Görsel işleme bileşeni gerekli. npm run setup:images. Ücretli istek gönderilmedi.');
         generating=true;
-        try{const imageModelId=(await resolveModels(key)).image,image=await generateProjectSheet({character,animation,reference:input.reference,style:input.style,view:input.view,resolution:input.resolution,model:imageModelId,apiKey:key,fetchImpl});const result=await cloudProcessor({mode:'sheet',image});return json(res,200,{...result,id:animation.id,model:imageModelId,billing:{account:'user-owned-key',imageRequests:1}});}
+        try{const imageModelId=(await resolveModels(key)).image,image=await generateProjectSheet({character,animation,reference:input.reference,style:input.style,view:input.view,resolution:input.resolution,model:imageModelId,apiKey:key,fetchImpl});const result=await cloudProcessor({mode:'sheet',image});return json(res,200,{...result,id:animation.id,vfxLayer:character.abilities.some(p=>p.animationId===animation.id),model:imageModelId,billing:{account:'user-owned-key',imageRequests:1}});}
         catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Animasyon üretilemedi.')+' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.',error.diagnostics);}finally{generating=false;}
       }
       if(req.method==='POST'&&url.pathname==='/api/export-project'){

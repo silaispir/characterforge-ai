@@ -36,11 +36,14 @@ export function walkFoot(side,phase,amount,stride=0.9){
 export function poseMatrices(clip,phase,amount,rig,stride=0.9){
   const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;
   const center={x:.5,y:rig.hip};let rootX=.0015*s*a,rootY=.003*(1-c)*a,lean=.008*s*a,arm=.018*s*a,lift=0,crouch=0;
-  let cast=0;
+  let reach=[0,0];
   if(clip==='walk'){rootX=.005*s*a;rootY=.004*(1-Math.cos(t*Math.PI*4))*a;lean=.008*s*a;arm=.11*s*a;}
   if(clip==='cast'){
-    cast=t<.25?smooth(0,.25,t):t<.58?1:1-smooth(.58,1,t);
-    rootX=0;rootY=.004*cast;lean=0;arm=0;
+    // Anticipation (crouch, lead hand pulled in), release (lead arm thrown out and up,
+    // body leans into it), short recoil, then a settle back to the neutral frame.
+    const antic=smooth(0,.3,t)*(1-smooth(.34,.44,t)),release=smooth(.34,.46,t)*(1-smooth(.7,.97,t)),recoil=Math.exp(-(((t-.47)/.05)**2));
+    rootX=-.004*antic*a+.006*release*a;rootY=(.022*antic-.008*release+.006*recoil)*a;lean=(-.03*antic+.06*release-.015*recoil)*a;arm=0;
+    reach=[(.06*antic+.1*release)*a,(-.22*antic+0.2*release-.15*recoil)*a];
   }
   if(clip==='jump'){
     const ease=x=>x*x*(3-2*x);
@@ -59,8 +62,7 @@ export function poseMatrices(clip,phase,amount,rig,stride=0.9){
   for(const side of [0,1]){
     const mirror=x=>side?1-x:x;
     const shoulder={x:mirror(rig.arms+.04),y:rig.head+.035},elbow={x:mirror(rig.arms*.63),y:(rig.head+rig.hip)/2},wrist={x:mirror(rig.arms*.35),y:rig.hip-.015};
-    const sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,side?-arm:arm),hand=rotate(rotate(apply(body,wrist),sh,side?-arm:arm),el,(side?1:-1)*Math.abs(arm)*.18);
-    if(cast){el.y-=.012*cast;hand.y-=.032*cast;hand.x+=(side?-1:1)*.006*cast;}
+    const swing=(side?-1:1)*(arm+reach[side]),sh=apply(body,shoulder),el=rotate(apply(body,elbow),sh,swing),hand=rotate(rotate(apply(body,wrist),sh,swing),el,(side?1:-1)*(Math.abs(arm)*.18));
     matrices.push(bone(shoulder,elbow,sh,el),bone(elbow,wrist,el,hand));
     hands.push(hand);
   }
@@ -106,5 +108,5 @@ export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=fa
   gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,pixel?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,pixel?gl.NEAREST:gl.LINEAR);
   gl.bindBuffer(gl.ARRAY_BUFFER,r.pos);gl.bufferData(gl.ARRAY_BUFFER,positions,gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,r.indexCount,gl.UNSIGNED_SHORT,0);ctx.drawImage(r.canvas,0,0);ctx.imageSmoothingEnabled=!pixel;
   if(guides){ctx.strokeStyle='#caff7970';ctx.lineWidth=.6;ctx.beginPath();for(let y=0;y<=r.rows;y+=4)for(let x=0;x<=r.cols;x++){const i=y*(r.cols+1)+x,p=points[i];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(x===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}for(let x=0;x<=r.cols;x+=3)for(let y=0;y<=r.rows;y++){const p=points[y*(r.cols+1)+x];let px=size*.5+(p.x-.5)*w;if(flip)px=size-px;const py=size*.84+(p.y-1)*h;if(y===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.stroke();}
-  return {flip,hands:pose.hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
+  return {flip,height:h,hands:pose.hands.map(p=>({x:flip?size-(size*.5+(p.x-.5)*w):size*.5+(p.x-.5)*w,y:size*.84+(p.y-1)*h}))};
 }
