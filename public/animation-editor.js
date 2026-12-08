@@ -1,14 +1,15 @@
 import {DEFAULT_RIG,CLIPS,framePlan,atlasLayout,renderFrame} from './animation.js';
 import {sheetRect,drawSheetFrame} from './sheet.js';
-import {POWER_COLORS,renderPower} from './powers.js';
-import {normalizeVfx,ARCHETYPE_LABELS} from './vfx.js';
+import {POWER_COLORS,renderPower,powerSpec} from './powers.js';
+import {normalizeVfx,ARCHETYPE_LABELS,choreographyFor,renderVfx} from './vfx.js';
+import {clipAnchors} from './vfx-frames.js';
 import {postJson} from './api-client.js';
 import {renderCutoutFrame} from './cutout.js';
 const $=id=>document.getElementById(id);
-export function createAnimationEditor({source,toast,download,filename,brief,validBrief,isBusy,geminiKey=()=>''}){
-  let designedVfx=null,designing=false,playing=false,raf=null,start=0,frame=0,lastSource=null,lastFlip=null,sheet=null,revision=0;
+export function createAnimationEditor({source,toast,download,filename,brief,validBrief,isBusy,geminiKey=()=>'',referenceImage=()=>null}){
+  let aiCast=null,casting=false,designedVfx=null,designing=false,playing=false,raf=null,start=0,frame=0,lastSource=null,lastFlip=null,sheet=null,revision=0;
   const canvas=$('animation-canvas');
-  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,stride:Number($('walk-stride').value)/100,power:{type:$('power-profile').value,color:$('power-color').value,enabled:$('power-visible').checked,...($('power-profile').value==='custom'&&designedVfx?{vfx:{...designedVfx,glow:$('power-color').value},brief:$('power-brief').value.trim()}:{})},rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
+  function settings(){return {clip:$('animation-clip').value,fps:Number($('animation-fps').value),count:Number($('animation-count').value),size:Number($('animation-size').value),amount:Number($('animation-amount').value)/100,stride:Number($('walk-stride').value)/100,aiCast:aiCast?{frames:aiCast.data,power:aiCast.power}:null,power:{type:$('power-profile').value,color:$('power-color').value,enabled:$('power-visible').checked,...($('power-profile').value==='custom'&&designedVfx?{vfx:{...designedVfx,glow:$('power-color').value},brief:$('power-brief').value.trim()}:{})},rig:{head:Number($('rig-head').value)/100,hip:Number($('rig-hip').value)/100,arms:Number($('rig-arms').value)/100},spriteSheet:sheet?{image:sheet.data,name:sheet.name,columns:Number($('sheet-columns').value),rows:Number($('sheet-rows').value),mapping:CLIPS.map(id=>Number($('sheet-'+id).value)-1),pivot:$('sheet-pivot').value}:null};}
   function syncMode(){
     $('sheet-clear').hidden=!sheet;$('animation-count').disabled=Boolean(sheet)||isBusy();
     for(const id of ['animation-amount','walk-stride','rig-head','rig-hip','rig-arms','rig-reset','rig-guides'])$(id).disabled=Boolean(sheet)||isBusy();
@@ -17,6 +18,8 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     for(const id of ['animation-play','animation-export','animation-sheet'])$(id).disabled=isBusy()||Boolean(blocked);
   }
   function renderTo(target,v,id,index,guides=false){
+    v={...v,castStyle:choreographyFor(powerSpec(v.power)).pose};
+    if(id==='cast'&&aiCast&&!sheet){drawAiCast(target,v,index,source().flip);return;}
     const s=source(),phase=index/((id==='jump'||id==='cast')?v.count-1:v.count);let anchors;
     if(!sheet&&s.cutout?.review?.warnings?.some(w=>['frame-edge-contact','missing-visible-parts','wide-silhouette-check-anatomy'].includes(w))){target.getContext('2d').clearRect(0,0,target.width,target.height);throw new Error('Bu adayda kesilme veya ayrışmayan uzuv riski var. Animasyon yerine yeni bir aday üret veya düzeltilmiş kareleri içe aktar.');}
     if(sheet){const row=v.spriteSheet.mapping[CLIPS.indexOf(id)];drawSheetFrame(target,sheet.image,v.spriteSheet.columns,v.spriteSheet.rows,row,index,s.flip,v.count);}
@@ -24,8 +27,33 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
     else{anchors=renderFrame(target,s.image,s.bounds,v,id,phase,{flip:s.flip,pixel:s.pixel,guides});if(target.dataset.renderer!=='mesh')throw new Error('Ağ animasyonu için tarayıcıda WebGL gerekli. Hazır sprite sheet karelerini kullanabilirsin.');}
     if(id==='cast')renderPower(target,v.power,phase,anchors||{flip:s.flip});
   }
+  // Gemini-drawn cast frames (aligned, common baseline) with the VFX layer following the detected hand.
+  function drawAiCast(target,v,index,flip){
+    const ctx=target.getContext('2d'),size=target.width,n=aiCast.frames.length,i=Math.round(index/Math.max(1,v.count-1)*(n-1)),img=aiCast.frames[i],s=size*.84/img.height,x0=(size-img.width*s)/2,y0=size*.84-img.height*.94*s;
+    ctx.clearRect(0,0,size,size);ctx.save();if(flip){ctx.translate(size,0);ctx.scale(-1,1);}ctx.imageSmoothingEnabled=source().pixel!==true;ctx.drawImage(img,x0,y0,img.width*s,img.height*s);ctx.restore();
+    if(v.power?.enabled===false||!aiCast.anchors)return;const a=aiCast.anchors,X=x=>flip?size-(x0+x*s):x0+x*s;
+    const tip=a.hands[i];renderVfx(ctx,powerSpec(v.power),index/Math.max(1,v.count-1),{hand:{x:X(a.hand.x),y:y0+a.hand.y*s},chargeHand:{x:X(tip.x),y:y0+tip.y*s},body:{x:X(a.body.x),y:y0+a.body.y*s},ground:y0+a.ground*s,height:a.height*s,facing:flip?-a.facing:a.facing},{seed:7});
+    target.dataset.renderer='ai-cast';
+  }
+  async function loadAiCast(data,power){const frames=await Promise.all(data.map(async src=>{const img=new Image();img.src=src;await img.decode();return img;}));aiCast={frames,data,power,anchors:clipAnchors(frames)};$('cast-ai-clear').hidden=false;$('cast-ai-status').textContent='Güç klibi Gemini’nin çizdiği 8 pozu kullanıyor. Efekt ayrıca eklenir.';}
+  function clearAiCast(){aiCast=null;$('cast-ai-clear').hidden=true;$('cast-ai-status').textContent='Güç klibi rig hareketine döndü.';}
+  function updateChoreo(){const c=choreographyFor(powerSpec(settings().power));$('cast-choreo').textContent='Hareket: '+c.label+(aiCast?' · Gemini pozları':' · Rig önizlemesi');}
+  $('cast-ai-clear').addEventListener('click',()=>{clearAiCast();pause();frame=0;draw();});
+  $('cast-ai').addEventListener('click',async()=>{
+    if(casting||isBusy())return;const key=geminiKey(),reference=referenceImage(),b=brief(),v=settings();
+    if(!key){$('cast-ai-status').textContent='Üretim motoru alanında Gemini seçip kendi anahtarını gir. İstek gönderilmedi.';return;}
+    if(!reference||!b.name||!b.description){$('cast-ai-status').textContent='Önce bir karakter, adı ve betimlemesi gerekli. İstek gönderilmedi.';return;}
+    if(!$('cast-ai-consent').checked){$('cast-ai-status').textContent='Ücretli görsel isteğini onayla. İstek gönderilmedi.';return;}
+    casting=true;$('cast-ai').disabled=true;$('cast-ai-status').textContent='Gemini 8 büyü pozunu çiziyor… Bu istek ücretlidir.';
+    const spec=powerSpec(v.power),power={name:$('power-profile').selectedOptions[0]?.textContent.split('·')[0].trim()||'Güç',description:$('power-brief').value.trim(),vfx:spec};
+    try{const data=await postJson('/api/cast-sheet',{name:b.name,description:b.description,style:['pixel','painted','ink','render3d'].includes(b.style)?b.style:'painted',view:['front','side','threequarter'].includes(b.view)?b.view:'front',reference,power,billingConsent:true,approvedImageRequests:1},{key});
+      if(!Array.isArray(data.frames)||data.frames.length!==8)throw Error('Gemini yanıtında sekiz kare yok. Yeni istek gönderilmedi.');
+      await loadAiCast(data.frames,power);$('animation-clip').value='cast';pause();frame=0;draw();toast('Gerçek büyü pozları hazır. Oynat ile izle; kareleri ve elleri kontrol et.');}
+    catch(error){$('cast-ai-status').textContent=error.message;}
+    finally{casting=false;$('cast-ai').disabled=false;$('cast-ai-consent').checked=false;}
+  });
   function draw(){
-    const s=source();if(!s.image)return;syncMode();const v=settings();frame=Math.min(frame,v.count-1);
+    const s=source();if(!s.image)return;syncMode();const v=settings();frame=Math.min(frame,v.count-1);updateChoreo();
     try{renderTo(canvas,v,v.clip,frame,$('rig-guides').checked);$('animation-method').textContent=sheet?`Orijinal kareler · ${sheet.name}`:s.cutout?'Üretimden hazırlanan ayrı katmanlar · Tahmini eklemler':'Kesintisiz ağ · Serbest adım ve ağırlık aktarımı';}
     catch(error){pause();$('animation-method').textContent=error.message;}
     $('animation-frame').max=v.count-1;$('animation-frame').value=frame;$('animation-counter').textContent=`Kare ${frame+1} / ${v.count} · ${(v.count/v.fps).toFixed(2)} sn`;
@@ -83,7 +111,8 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
   $('animation-export').addEventListener('click',()=>exportAnimation());$('animation-sheet').addEventListener('click',()=>exportAnimation(true));
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   return {settings,restore(value){
-    pause();sheet=null;const token=++revision,v=value||{};
+    pause();sheet=null;const token=++revision,v=value||{};aiCast=null;$('cast-ai-clear').hidden=true;
+    if(Array.isArray(v.aiCast?.frames)&&v.aiCast.frames.length===8)loadAiCast(v.aiCast.frames,v.aiCast.power).then(()=>{if(token===revision)draw();}).catch(()=>toast('Kayıtlı büyü pozları açılamadı.',true));
     for(const [id,key,fallback,allowed] of [['animation-clip','clip','idle',CLIPS],['animation-fps','fps',12,[8,12,16]],['animation-count','count',12,[4,6,8,12,16]],['animation-size','size',256,[128,256,512]]])$(id).value=allowed.includes(v[key])?v[key]:fallback;
     $('animation-amount').value=Number.isFinite(v.amount)?Math.max(0,Math.min(100,v.amount*100)):45;
     $('walk-stride').value=Number.isFinite(v.stride)?Math.max(30,Math.min(120,v.stride*100)):90;

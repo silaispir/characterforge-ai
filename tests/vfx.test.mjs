@@ -64,3 +64,21 @@ test('Unity export writes composited power frames plus a separate transparent VF
   assert.equal(drop.vfx.composited,true);assert.equal(drop.vfx.layerFrames.length,8);assert.equal(drop.vfx.design.archetype,'projectile');assert.equal(meta.clips.find(x=>x.id==='walk').vfx,undefined);
   assert.match(files['README-PROJECT.txt'],/separate transparent layer/);
 });
+test('each archetype has its own body choreography and the moving hand is found by frame difference',async()=>{
+  const {CHOREOGRAPHY,choreographyFor,motionTip}=await import('../public/vfx.js');
+  assert.deepEqual(Object.keys(CHOREOGRAPHY).sort(),[...ARCHETYPES].sort());assert.equal(new Set(Object.values(CHOREOGRAPHY).map(c=>c.pose)).size,ARCHETYPES.length);
+  assert.match(choreographyFor({archetype:'projectile'}).prompt,/OVERHAND THROW/);assert.match(choreographyFor({archetype:'orb'}).prompt,/above the head/);
+  const w=60,h=100,body=()=>{const m=new Uint8Array(w*h);for(let y=10;y<95;y++)for(let x=25;x<35;x++)m[y*w+x]=255;for(let y=4;y<10;y++)for(let x=20;x<50;x++)m[y*w+x]=255;return m;};
+  const base=body(),raised=body();for(let y=2;y<30;y++)for(let x=38;x<42;x++)raised[y*w+x]=255;
+  const tip=motionTip(raised,base,w,h,{body:{x:30,y:50},height:85,facing:1});assert.ok(tip&&tip.x>=38&&tip.x<42&&tip.y<12,'raised hand, not the static hat brim');
+  assert.equal(motionTip(base,base,w,h,{body:{x:30,y:50},height:85,facing:1}),null);
+});
+test('atelier cast sheet: consent and key gates, power choreography in the prompt, one 1K image, VFX layer flag',async()=>{
+  const calls=[];const server=createServer({cloudReady:async()=>true,cloudProcessor:async({mode})=>{assert.equal(mode,'sheet');return {sheet:png(32,32),frames:Array(8).fill(png())};},fetchImpl:async(url,init)=>{calls.push(JSON.parse(init.body));return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{inlineData:{mimeType:'image/png',data:png(64,64).split(',')[1]}}]}}]})};}});
+  const body={name:'Aras',description:'Yetişkin saat ustası muhafız.',style:'painted',view:'front',reference:png(),power:{name:'Zaman Kalkanı',description:'Bronz kalkan',vfx:PRESETS.aras}};
+  assert.equal((await dispatch(server,body,'customer-key-123456','/api/cast-sheet')).status,400);assert.equal(calls.length,0);
+  assert.equal((await dispatch(server,{...body,billingConsent:true,approvedImageRequests:1},null,'/api/cast-sheet')).status,401);assert.equal(calls.length,0);
+  const r=await dispatch(server,{...body,billingConsent:true,approvedImageRequests:1},'customer-key-123456','/api/cast-sheet');
+  assert.equal(r.status,200);assert.equal(r.data.frames.length,8);assert.equal(r.data.vfxLayer,true);assert.equal(calls.length,1);
+  const prompt=calls[0].contents[0].parts[0].text;assert.match(prompt,/RAISE A BARRIER/);assert.match(prompt,/NO magic effects/);assert.equal(calls[0].generationConfig.imageConfig.imageSize,'1K');
+});

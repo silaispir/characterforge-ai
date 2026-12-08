@@ -11,7 +11,7 @@ export function powerSpec(profile){
 // anchors from the mesh/cutout renderers: {hands:[left,right], flip}. The lead (right) hand casts.
 export function renderPower(canvas,profile,phase,anchors){
   if(profile?.enabled===false)return;
-  const size=canvas.width,raw=anchors?.hands?.[1]||{x:size*.65,y:size*.43},lead=anchors?.hands?anchors.hands.reduce((a,b)=>(anchors.flip?b.x<a.x:b.x>a.x)?b:a,raw):raw;
+  const size=canvas.width,lead=anchors?.hands?.[1]||{x:size*.65,y:size*.43};
   const facing=anchors?.flip?-1:1,height=anchors?.height||size*.68;
   renderVfx(canvas.getContext('2d'),powerSpec(profile),phase,{hand:lead,facing,body:{x:size*.5,y:size*.84-height*.55},ground:size*.84,height},{seed:7});
 }

@@ -33,17 +33,31 @@ export function walkFoot(side,phase,amount,stride=0.9){
   const clearance=stance?.003*Math.sin(Math.PI*q):.095*Math.sin(Math.PI*q)**2;
   return {x:(side?1:-1)*.008*Math.sin(p*Math.PI*2)*a,lift:(clearance-.016*depth)*a,contact:stance};
 }
-export function poseMatrices(clip,phase,amount,rig,stride=0.9){
+// Cast choreography per power style. Arm angles raise the arm outward/up from the shoulder
+// (side 1 = lead/casting arm). A continuous single-image mesh folds above ~0.13 rad, so
+// those arms are clamped; layered cutouts (separate limb layers) get the full motion.
+export const CAST_STYLES=['throw','draw','push','guard','slam','raise','powerup'];
+export function castPose(style,t,a,layered=false){
+  const antic=smooth(0,.3,t)*(1-smooth(.34,.44,t)),release=smooth(.34,.46,t)*(1-smooth(.7,.97,t)),hold=smooth(.34,.46,t)*(1-smooth(.75,.95,t)),recoil=Math.exp(-(((t-.47)/.05)**2)),shake=Math.sin(t*90);
+  let rootX=0,rootY=0,lean=0,reach=[0,0];
+  if(style==='draw'){const draw=smooth(.05,.36,t)*(1-smooth(.42,.6,t));rootX=-.008*(draw+hold*.5);rootY=.01*hold;lean=-.04*draw+.02*recoil;reach=[.6*draw+.2*hold,1.45*(draw+hold>0?Math.max(draw,hold):0)];}
+  else if(style==='push'){rootX=-.006*antic+.006*hold+.0015*shake*hold;rootY=.016*antic+.024*hold;lean=-.025*antic+.05*hold;reach=[-.2*antic+1.3*hold,-.2*antic+1.35*hold];}
+  else if(style==='guard'){rootY=.012*antic+.03*hold;lean=.03*hold;reach=[.25*antic+1.2*hold,.5*antic+1.9*hold];}
+  else if(style==='slam'){const rise=smooth(.12,.3,t)*(1-smooth(.36,.42,t)),slam=smooth(.38,.44,t)*(1-smooth(.7,.95,t));rootY=.02*antic*(1-rise)-.07*rise+.04*slam;lean=.025*slam;reach=[2.6*rise+.9*slam,2.6*rise+.9*slam];}
+  else if(style==='raise'){const up=smooth(.04,.34,t)*(1-smooth(.5,.62,t)),hurl=smooth(.48,.58,t)*(1-smooth(.75,.95,t));rootY=-.016*up+.01*hurl;lean=-.03*up+.04*hurl;reach=[2.7*up+1.2*hurl,2.7*up+1.3*hurl];}
+  else if(style==='powerup'){const crouch=smooth(.05,.32,t)*(1-smooth(.36,.44,t));rootY=.035*crouch-.012*hold;rootX=.003*shake*hold;lean=-.02*hold;reach=[-.12*crouch+.7*hold,-.12*crouch+.7*hold];}
+  else{rootX=-.006*antic+.008*release;rootY=.022*antic-.008*release+.006*recoil;lean=-.035*antic+.06*release-.015*recoil;reach=[.06*antic+.25*release,2.4*antic+1.4*release-.15*recoil];}
+  reach=reach.map(v=>v*(layered?Math.min(1,a/.55):a));
+  if(!layered)reach=reach.map((v,i)=>Math.max(-.143,Math.min(i?.13:.065,v)));
+  return {rootX:rootX*a,rootY:rootY*a,lean:lean*a,reach};
+}
+export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw',layered=false}={}){
   const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;
   const center={x:.5,y:rig.hip};let rootX=.0015*s*a,rootY=.003*(1-c)*a,lean=.008*s*a,arm=.018*s*a,lift=0,crouch=0;
   let reach=[0,0];
   if(clip==='walk'){rootX=.005*s*a;rootY=.004*(1-Math.cos(t*Math.PI*4))*a;lean=.008*s*a;arm=.11*s*a;}
   if(clip==='cast'){
-    // Anticipation (crouch, lead hand pulled in), release (lead arm thrown out and up,
-    // body leans into it), short recoil, then a settle back to the neutral frame.
-    const antic=smooth(0,.3,t)*(1-smooth(.34,.44,t)),release=smooth(.34,.46,t)*(1-smooth(.7,.97,t)),recoil=Math.exp(-(((t-.47)/.05)**2));
-    rootX=-.004*antic*a+.006*release*a;rootY=(.022*antic-.008*release+.006*recoil)*a;lean=(-.03*antic+.06*release-.015*recoil)*a;arm=0;
-    reach=[(.06*antic+.1*release)*a,(-.22*antic+0.2*release-.15*recoil)*a];
+    const p=castPose(castStyle,t,a,layered);rootX=p.rootX;rootY=p.rootY;lean=p.lean;arm=0;reach=p.reach;
   }
   if(clip==='jump'){
     const ease=x=>x*x*(3-2*x);
@@ -101,7 +115,7 @@ export function renderMeshFrame(target,image,bounds,settings,clip,phase,{flip=fa
   if(r.image!==image){gl.bindTexture(gl.TEXTURE_2D,r.texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);r.image=image;r.key=null;}
   const key=JSON.stringify([bounds,rig]);
   if(r.key!==key){r.key=key;r.vertices=[];const coords=[];for(let y=0;y<=r.rows;y++)for(let x=0;x<=r.cols;x++){const u=x/r.cols,v=y/r.rows;r.vertices.push({x:u,y:v,w:skinWeights(u,v,rig)});coords.push((bounds.x+u*bounds.width)/image.width,(bounds.y+v*bounds.height)/image.height);}gl.bindBuffer(gl.ARRAY_BUFFER,r.uv);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(coords),gl.STATIC_DRAW);}
-  const pose=poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9),scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
+  const pose=poseMatrices(clip,phase,settings.amount,rig,settings.stride??0.9,{castStyle:settings.castStyle}),scale=Math.min(size*.65/bounds.width,size*.72/bounds.height),w=bounds.width*scale,h=bounds.height*scale;
   const points=r.vertices.map(p=>deformPoint(p.x,p.y,p.w,pose.matrices)),positions=new Float32Array(points.length*2);
   points.forEach((p,i)=>{let x=size*.5+(p.x-.5)*w;const y=size*.84+(p.y-1)*h;if(flip)x=size-x;positions[i*2]=x/size*2-1;positions[i*2+1]=1-y/size*2;});
   if(r.canvas.width!==size){r.canvas.width=r.canvas.height=size;gl.viewport(0,0,size,size);}

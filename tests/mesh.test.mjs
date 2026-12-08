@@ -68,3 +68,19 @@ test('sixteen-frame clips wrap into consecutive rows in the HD atlas',()=>{
   assert.throws(()=>sheetFrameRect(4096,4096,8,8,7,15,16));
   assert.throws(()=>sheetFrameRect(4096,4096,8,8,0,16,16));
 });
+test('every cast choreography closes its loop, never folds the single-image mesh, and moves arms fully on layered cutouts',async()=>{
+  const {CAST_STYLES,castPose}=await import('../public/mesh.js');
+  const area=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  for(const castStyle of CAST_STYLES){
+    const a=poseMatrices('cast',0,.65,rig,.9,{castStyle}),b=poseMatrices('cast',1,.65,rig,.9,{castStyle});
+    a.matrices.forEach((m,i)=>m.forEach((v,j)=>assert.ok(Math.abs(v-b.matrices[i][j])<1e-7,castStyle)));
+    for(const actor of CAST)for(let step=0;step<=16;step++){
+      const {matrices}=poseMatrices('cast',step/16,1,actor.rig,.9,{castStyle}),points=[];
+      for(let y=0;y<=40;y++)for(let x=0;x<=24;x++)points.push(deformPoint(x/24,y/40,skinWeights(x/24,y/40,actor.rig),matrices));
+      for(let y=0;y<40;y++)for(let x=0;x<24;x++){const i=y*25+x;assert.ok(area(points[i],points[i+1],points[i+25])>0,castStyle);assert.ok(area(points[i+1],points[i+26],points[i+25])>0,castStyle);}
+    }
+    const peak=Math.max(...Array.from({length:21},(_,i)=>castPose(castStyle,i/20,.65,true).reach[1]));assert.ok(peak>(castStyle==='powerup'?.5:1),castStyle+' must move the casting arm clearly on layered rigs');
+  }
+  const throwUp=castPose('throw',.3,.65,true),raise=castPose('raise',.3,.65,true),guard=castPose('guard',.6,.65,true);
+  assert.ok(throwUp.reach[1]>throwUp.reach[0]+1,'throw raises one arm');assert.ok(Math.abs(raise.reach[0]-raise.reach[1])<.2&&raise.reach[0]>1.5,'orb raises both arms overhead');assert.notDeepEqual(guard,raise);
+});

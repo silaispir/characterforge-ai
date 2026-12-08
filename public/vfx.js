@@ -38,7 +38,23 @@ export function castAnchorFromMask(mask,width,height,threshold=24){
     if(cx-l>sides[-1].reach)sides[-1]={reach:cx-l,x:l,y};
   }
   for(const facing of [1,-1])if(sides[facing].reach>best.reach)best={...sides[facing],facing};
+  // Hand tip per side: the silhouette point reaching most UP and OUT from that shoulder above
+  // the waist (catches a hand raised overhead as well as one thrust forward).
+  for(const f of [1,-1]){const sx=cx+f*h*.08,sy=top+h*.2;let tip={x:sx,y:sy},far=-Infinity;
+    for(let y=top;y<=top+h*.62;y++)for(let x=0;x<width;x++)if(mask[y*width+x]>threshold&&(x-cx)*f>h*.04){const d=(x-sx)*f-(y-sy);if(d>far){far=d;tip={x,y};}}
+    sides[f].tip=tip;}
   return {sides,hand:{x:best.x-best.facing*h*.015,y:best.y},facing:best.facing,body:{x:cx,y:top+h*.45},ground:bottom,height:h,extended:best.reach>h*.2};
+}
+// The moving hand: pixels present in this frame but absent (with a small tolerance) from the
+// rest frame. Static hats, capes and weapons cannot win. Returns null when nothing moved.
+export function motionTip(mask,base,width,height,anchor,threshold=24){
+  const {body,height:h,facing:f}=anchor,sx=body.x+f*h*.08,sy=body.y-h*.25,r=Math.max(1,Math.round(h*.01));let best=null,score=-Infinity,count=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(mask[y*width+x]<=threshold||(x-body.x)*f<-h*.02||y>body.y+h*.15)continue;
+    let near=false;for(let dy=-r;dy<=r&&!near;dy++)for(let dx=-r;dx<=r;dx++){const yy=y+dy,xx=x+dx;if(yy>=0&&yy<height&&xx>=0&&xx<width&&base[yy*width+xx]>threshold){near=true;break;}}
+    if(near)continue;count++;const s=(x-sx)*f-(y-sy);if(s>score){score=s;best={x,y};}
+  }
+  return count>=Math.max(4,h*h*.0004)?best:null;
 }
 function mulberry(seed){let a=seed>>>0;return ()=>{a=a+0x6d2b79f5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
@@ -69,21 +85,38 @@ export function tintCharacter(c,spec,amount){if(amount<=.01)return;c.save();c.gl
 export function renderVfx(c,spec,phase,anchors,opts={}){
   const s=normalizeVfx(spec),W=c.canvas.width,H=c.canvas.height,height=anchors?.height||Math.min(W,H)*.7,u=height/100*s.intensity;
   const t=vfxTimeline(phase),col=paint(s),R=k=>mulberry((opts.seed??1337)+k*7919),dir=anchors?.facing||1;
-  const hand=anchors?.hand||{x:W*.62,y:H*.45},body=anchors?.body||{x:W*.5,y:H*.5},ground=anchors?.ground??H*.86;
+  const launch=anchors?.hand||{x:W*.62,y:H*.45},hold=anchors?.chargeHand,carry=hold?smooth(.34,.44,phase):1,hand=hold?{x:hold.x+(launch.x-hold.x)*carry,y:hold.y+(launch.y-hold.y)*carry}:launch,body=anchors?.body||{x:W*.5,y:H*.5},ground=anchors?.ground??H*.86;
   if(opts.tint!==false)tintCharacter(c,s,Math.max(t.charge*.6,t.flash,t.sustain*.55)*(s.archetype==='aura'?1.4:1));
   c.save();c.globalCompositeOperation='lighter';
-  // 1. Energy gathers: particles spiral into the casting hand.
-  const n=30,rand=R(1);for(let i=0;i<n;i++){
-    const a0=rand()*Math.PI*2,r0=(18+rand()*22)*u,delay=rand()*.35,local=clamp((t.gather*(1+delay)-delay)/(1-delay*.3),0,1),k=1-local;
-    if(t.gather<=0)continue;const a=a0+(1-k)*2.4*(i%2?1:-1),r=r0*Math.pow(k,1.4)+3*u,x=hand.x+Math.cos(a)*r,y=hand.y+Math.sin(a)*r*.8;
-    particle(c,s.particles,col,x,y,(.9+rand()*.8)*u,a+Math.PI/2,t.gather*Math.min(1,local*3)*(.4+.6*(1-k)),1.2);
+  const A=s.archetype,TAU=Math.PI*2;
+  const shieldC={x:body.x+dir*height*.18,y:body.y},novaC={x:body.x,y:ground-height*.12};
+  // Where energy collects and where the release flash happens differs per archetype.
+  const focus=A==='shield'?{x:shieldC.x+dir*height*.1,y:shieldC.y}:A==='nova'?novaC:A==='aura'?{x:body.x,y:body.y}:A==='orb'?{x:hand.x,y:hand.y-14*u}:hand;
+  // 1. Energy gathers, with a motion signature per archetype.
+  {const rand=R(1),n=A==='aura'||A==='nova'?40:30;if(t.gather>0)for(let i=0;i<n;i++){
+    const a0=rand()*TAU,r0=(18+rand()*22)*u,delay=rand()*.35,local=clamp((t.gather*(1+delay)-delay)/(1-delay*.3),0,1),k=1-local,alpha=t.gather*Math.min(1,local*3)*(.4+.6*(1-k)),size=(.9+rand()*.8)*u,side=rand()-.5;
+    let x,y,ang;
+    if(A==='arrow'){x=focus.x-dir*r0*1.4*Math.pow(k,1.2);y=focus.y+side*6*u*k;ang=dir>0?0:Math.PI;}
+    else if(A==='beam'){const spread=side*1.1;x=focus.x+dir*Math.cos(spread)*r0*1.3*k;y=focus.y+Math.sin(spread)*r0*k;ang=Math.atan2(focus.y-y,focus.x-x);}
+    else if(A==='shield'){const r=height*.5*(.5+.5*k);x=focus.x+Math.cos(a0)*r*.6;y=focus.y+Math.sin(a0)*r;ang=a0+Math.PI;}
+    else if(A==='nova'||A==='aura'){const sx=body.x+side*height*(A==='aura'?.45:.9);x=sx+(focus.x-sx)*(A==='aura'?.3:1)*(1-k);y=ground-(ground-focus.y)*(1-k)*(A==='aura'?1.2:1);ang=-Math.PI/2;}
+    else{const a=a0+(1-k)*2.4*(i%2?1:-1),r=r0*Math.pow(k,1.4)+3*u;x=focus.x+Math.cos(a)*r;y=focus.y+Math.sin(a)*r*.8;ang=a+Math.PI/2;}
+    particle(c,s.particles,col,x,y,size,ang,alpha,A==='arrow'||A==='beam'?2:1.2);
+  }}
+  // 2. Charge: each archetype winds up differently.
+  if(t.charge>0){const q=t.charge;
+    if(A==='projectile'){glowBall(c,col,hand.x,hand.y,(2+4.5*q)*u,q);rune(c,col,hand.x,hand.y,(7+6*q)*u,phase*6,q*.85);}
+    else if(A==='arrow'){c.lineCap='round';c.strokeStyle=col.core(.9*q);c.lineWidth=Math.max(1,1.2*u);c.beginPath();c.moveTo(hand.x,hand.y);c.lineTo(hand.x-dir*24*u*q,hand.y);c.stroke();c.strokeStyle=col.glow(.5*q);c.lineWidth=4*u;c.stroke();glowBall(c,col,hand.x,hand.y,2.4*u*q,q);}
+    else if(A==='beam'){glowBall(c,col,hand.x,hand.y,(3+4*q)*u,q);for(let k=0;k<3;k++){c.strokeStyle=k===1?col.accent(.8*q):col.glow(.8*q);c.lineWidth=Math.max(1,1.2*u);c.beginPath();c.ellipse(hand.x+dir*(6+k*7)*u*q,hand.y,(2.4+k)*u*q,(9-k*1.5)*u*q,0,0,TAU);c.stroke();}}
+    else if(A==='shield'){c.lineWidth=Math.max(1,1.4*u);for(let k=0;k<2;k++){c.strokeStyle=k?col.accent(.7*q):col.glow(.85*q);c.beginPath();c.ellipse(body.x,ground,(26-k*7)*u*q+4*u,(6-k*1.6)*u*q+1,0,0,TAU);c.stroke();}glowBall(c,col,hand.x,hand.y,2.5*u*q,q*.8);for(let i=0;i<6;i++){const ang=i*TAU/6+phase*5;particle(c,'shards',col,shieldC.x+Math.cos(ang)*18*u*q,shieldC.y+Math.sin(ang)*28*u*q,1.2*u,ang,q*.7);}}
+    else if(A==='nova'){glowBall(c,col,novaC.x,novaC.y,(3+6*q)*u,q);c.lineWidth=Math.max(1,2*u);c.strokeStyle=col.glow(.8*q);c.beginPath();c.ellipse(body.x,ground,(46-30*q)*u,(12-8*q)*u,0,0,TAU);c.stroke();}
+    else if(A==='orb'){glowBall(c,col,hand.x,hand.y,2.5*u*q,q*.7);}
+    else if(A==='aura'){blob(c,body.x,ground,height*.3*q,[[0,col.glow(.35*q)],[1,col.glow(0)]]);}
   }
-  // 2. Charge core and rune circle in the hand.
-  if(t.charge>0){glowBall(c,col,hand.x,hand.y,(2+4.5*t.charge)*u,t.charge);rune(c,col,hand.x,hand.y,(7+6*t.charge)*u,phase*6,t.charge*.85);}
-  // 3. Release flash and shockwave.
-  if(t.flash>.02){blob(c,hand.x,hand.y,26*u*t.flash,[[0,col.core(.9*t.flash)],[.2,col.glow(.6*t.flash)],[1,col.glow(0)]]);}
-  const wave=smooth(.40,.62,phase);if(wave>0&&wave<1){c.lineWidth=Math.max(1,3*u*(1-wave));c.strokeStyle=col.glow(.8*(1-wave));c.beginPath();c.ellipse(hand.x,hand.y,(6+30*wave)*u,(6+24*wave)*u,0,0,Math.PI*2);c.stroke();}
-  const reach=Math.min(Math.max(hand.x,W-hand.x)*.8,height*.75),end={x:clamp(hand.x+dir*reach,W*.14,W*.86),y:hand.y};
+  // 3. Release flash and shockwave at the archetype's focus.
+  if(t.flash>.02){const big=A==='nova'||A==='aura'?1.6:1;blob(c,focus.x,focus.y,26*u*t.flash*big,[[0,col.core(.9*t.flash)],[.2,col.glow(.6*t.flash)],[1,col.glow(0)]]);}
+  const wave=smooth(.40,.62,phase);if(wave>0&&wave<1&&A!=='aura'&&A!=='nova'){c.lineWidth=Math.max(1,3*u*(1-wave));c.strokeStyle=col.glow(.8*(1-wave));c.beginPath();if(A==='arrow'||A==='beam')c.ellipse(focus.x,focus.y,(3+8*wave)*u,(6+24*wave)*u,0,0,TAU);else c.ellipse(focus.x,focus.y,(6+30*wave)*u,(6+24*wave)*u,0,0,TAU);c.stroke();}
+  const reach=Math.min(Math.max(launch.x,W-launch.x)*.8,height*.75),end={x:clamp(launch.x+dir*reach,W*.14,W*.86),y:launch.y};
   if(s.archetype==='projectile'||s.archetype==='arrow'){
     const fast=s.archetype==='arrow',tr=fast?smooth(.40,.60,phase):t.travel,x=hand.x+(end.x-hand.x)*tr,y=hand.y-Math.sin(tr*Math.PI)*(fast?2:9)*u,alive=t.sustain*(1-t.impact*.95);
     if(alive>.02&&tr>0){
@@ -99,7 +132,7 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
       c.fillStyle=col.core(.95*w);c.fillRect(0,-1.4*u*w,len*.96,2.8*u*w);
       for(let i=0;i<16;i++){const q=(rand()+phase*3)%1;particle(c,s.particles,col,q*len,(rand()-.5)*14*u*w,.8*u,0,w*(1-q*.6),1.5);}c.restore();glowBall(c,col,hand.x,hand.y,6*u*w,w);}
   }else if(s.archetype==='shield'){
-    const rand=R(4),w=t.sustain+t.flash*.3,cx=body.x+dir*height*.18,cy=body.y,r=height*.46;
+    const rand=R(4),w=t.sustain+t.flash*.3,cx=shieldC.x,cy=shieldC.y,r=height*.46;
     if(w>.02){c.save();c.translate(cx,cy);c.scale(dir,1);c.lineWidth=Math.max(1.5,2.2*u);
       for(let k=0;k<3;k++){const rr=r*(1-k*.08),a=w*(1-k*.25);c.strokeStyle=k?col.accent(a*.6):col.core(a*.95);c.beginPath();c.arc(-r*.55,0,rr,-.95,.95);c.stroke();}
       const g=c.createRadialGradient(-r*.55,0,r*.6,-r*.55,0,r*1.05);g.addColorStop(0,col.glow(0));g.addColorStop(.85,col.glow(.35*w));g.addColorStop(1,col.glow(0));c.fillStyle=g;c.beginPath();c.arc(-r*.55,0,r*1.05,-1,1);c.lineTo(-r*.55,0);c.fill();
@@ -112,13 +145,13 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
       blob(c,body.x,body.y,(12+50*k)*u,[[0,col.core(.35*a*(1-k))],[.5,col.glow(.3*a)],[1,col.glow(0)]]);
       for(let i=0;i<22;i++){const ang=rand()*Math.PI*2,d=(8+rand()*55)*u*k;particle(c,s.particles,col,body.x+Math.cos(ang)*d,body.y+Math.sin(ang)*d*.7,1.1*u,ang,a*(1-k*.7),1.6);}}
   }else if(s.archetype==='orb'){
-    const grow=smooth(.30,.55,phase),a=t.sustain+t.charge*.4,ox=hand.x+dir*(9+10*grow)*u,oy=hand.y-24*u*grow,R=(4+10*grow)*u*(1+.15*Math.sin(phase*30)*t.sustain);
+    const grow=smooth(.18,.5,phase),fly=smooth(.5,.76,phase),hx=hand.x+dir*(4+6*grow)*u,hy=hand.y-(10+14*grow)*u,ox=hx+(end.x-hx)*fly,oy=hy+(end.y-hy)*fly-Math.sin(fly*Math.PI)*10*u,a=(t.sustain+t.charge*.6)*(1-smooth(.74,.8,phase)),R=(4+10*grow)*u*(1+.15*Math.sin(phase*30)*t.sustain);
     if(a>.02){blob(c,ox,oy,R*3.2,[[0,col.glow(.6*a)],[.4,col.accent(.3*a)],[1,col.glow(0)]]);
       c.save();c.globalCompositeOperation='source-over';c.fillStyle=`rgba(14,14,30,${.92*a})`;c.beginPath();c.arc(ox,oy,R,0,Math.PI*2);c.fill();c.restore();
       c.lineWidth=Math.max(1,1.6*u);c.strokeStyle=col.core(.95*a);c.beginPath();c.arc(ox,oy,R,0,Math.PI*2);c.stroke();
       for(let k=0;k<2;k++){c.strokeStyle=col.accent(.75*a);c.beginPath();c.ellipse(ox,oy,R*(1.7+k*.5),R*(.45+k*.15),phase*(k?-4:3)+k,0,Math.PI*2);c.stroke();}
       for(let i=0;i<10;i++){const ang=phase*8+i*Math.PI/5,rr=R*(1.9+.4*Math.sin(i));particle(c,s.particles,col,ox+Math.cos(ang)*rr,oy+Math.sin(ang)*rr*.4,1*u,ang,a*.9);}}
-    if(t.dissipate>0&&t.fade>0){const k=t.dissipate;blob(c,ox,oy,(10+40*k)*u,[[0,col.core(.5*t.fade*(1-k))],[.5,col.glow(.35*t.fade)],[1,col.glow(0)]]);}
+    if(t.dissipate>0&&t.fade>0){const k=t.dissipate;c.lineWidth=Math.max(1,2*u*(1-k));c.strokeStyle=col.accent(t.fade*(1-k));c.beginPath();c.arc(ox,oy,(8+40*k)*u,0,TAU);c.stroke();blob(c,ox,oy,(10+40*k)*u,[[0,col.core(.5*t.fade*(1-k))],[.5,col.glow(.35*t.fade)],[1,col.glow(0)]]);}
   }else if(s.archetype==='aura'){
     const rand=R(6),a=Math.max(t.charge*.7,t.sustain);
     if(a>.02){blob(c,body.x,ground,height*.4,[[0,col.glow(.4*a)],[1,col.glow(0)]]);
@@ -130,3 +163,14 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
   {const rand=R(7);if(t.dissipate>0&&t.fade>0)for(let i=0;i<20;i++){const x=hand.x+(rand()-.5)*40*u+dir*rand()*30*u*t.dissipate,y=hand.y+(rand()-.5)*30*u-t.dissipate*(10+rand()*25)*u;particle(c,s.particles,col,x,y,(.6+rand()*.6)*u,rand()*6,t.fade*.7*(1-t.dissipate*.5));}}
   c.restore();
 }
+// Body choreography per archetype: drives the atelier rig and the Gemini pose sheet prompt.
+export const CHOREOGRAPHY={
+  projectile:{pose:'throw',label:'Elini kaldırıp fırlatır',prompt:'OVERHAND THROW: frames 1-2 the casting arm swings back and UP until the open palm is above the head, the other arm points at the target; frame 3 arm cocked high behind the head, torso twisted back, weight on the back foot; frame 4 whipping overhand throw, arm coming over the shoulder; frames 5-6 follow-through with the throwing arm fully extended forward at shoulder height, palm open toward the target, weight on the front foot; frames 7-8 recover to neutral.'},
+  arrow:{pose:'draw',label:'Ok çeker ve bırakır',prompt:'DRAW AND LOOSE: frames 1-2 raise the bow arm (or a pointing casting arm) straight toward the target at shoulder height, the other hand pulls back to the cheek; frame 3 full draw, rear elbow high, torso side-on; frame 4 release, the drawing hand snaps backward past the ear; frames 5-6 hold the follow-through with the front arm still extended; frames 7-8 lower the arms and recover.'},
+  beam:{pose:'push',label:'İki eliyle ışın iter',prompt:'TWO-HANDED BEAM PUSH: frames 1-2 both hands pulled back to one hip and cupped together, knees bent; frame 3 deeper wind-up, torso twisted away from the target; frame 4 thrust BOTH arms straight forward, palms out, wrists together; frames 5-6 hold both arms locked forward in a wide braced stance, leaning into the recoil; frames 7-8 relax.'},
+  shield:{pose:'guard',label:'Kalkanı kaldırır',prompt:'RAISE A BARRIER: frames 1-2 plant the feet wide and raise the guarding forearm across the chest; frame 3 both arms rise up in front of the body; frame 4 slam the forearm and open palm forward to project a barrier; frames 5-6 braced guard with the arm raised in front of the face and chest, knees bent, leaning forward; frames 7-8 lower the arms and recover.'},
+  nova:{pose:'slam',label:'Zıplayıp yere vurur',prompt:'GROUND SLAM: frames 1-2 crouch and draw both fists to the chest; frame 3 leap upward with both fists raised high overhead; frame 4 smash both fists down to the ground in a low crouch; frames 5-6 hold the low crouch with arms spread wide; frames 7-8 stand back up.'},
+  orb:{pose:'raise',label:'Küreyi başının üstünde büyütüp atar',prompt:'OVERHEAD SPHERE: frames 1-2 both arms sweep upward; frame 3 both hands raised high above the head, palms up and apart as if holding a large sphere; frame 4 lean back with the arms still high; frames 5-6 hurl both hands forward and down from above the head toward the target; frames 7-8 arms lower, recovery.'},
+  aura:{pose:'powerup',label:'Güç toplayıp patlatır',prompt:'POWER-UP: frames 1-2 feet apart, fists clenched at the sides; frame 3 deep crouch, arms bent, head down, gathering power; frame 4 explode upward: chest out, head up, arms flung wide and down with clenched fists; frames 5-6 hold the powered-up stance, hair and loose clothing lifted by an upward wind; frames 7-8 relax back to neutral.'}
+};
+export function choreographyFor(spec){return CHOREOGRAPHY[normalizeVfx(spec).archetype];}
