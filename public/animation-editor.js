@@ -1,4 +1,4 @@
-import {DEFAULT_RIG,CLIPS,framePlan,atlasLayout,renderFrame} from './animation.js';
+import {DEFAULT_RIG,CLIPS,framePlan,atlasLayout,renderFrame,FRAME_COUNTS} from './animation.js';
 import {sheetRect,drawSheetFrame} from './sheet.js';
 import {POWER_COLORS,renderPower,powerSpec} from './powers.js';
 import {normalizeVfx,ARCHETYPE_LABELS,choreographyFor,renderVfx} from './vfx.js';
@@ -113,7 +113,7 @@ export function createAnimationEditor({source,toast,download,filename,brief,vali
   return {settings,restore(value){
     pause();sheet=null;const token=++revision,v=value||{};aiCast=null;$('cast-ai-clear').hidden=true;
     if(Array.isArray(v.aiCast?.frames)&&v.aiCast.frames.length===8)loadAiCast(v.aiCast.frames,v.aiCast.power).then(()=>{if(token===revision)draw();}).catch(()=>toast('Kayıtlı büyü pozları açılamadı.',true));
-    for(const [id,key,fallback,allowed] of [['animation-clip','clip','idle',CLIPS],['animation-fps','fps',12,[8,12,16]],['animation-count','count',12,[4,6,8,12,16]],['animation-size','size',256,[128,256,512]]])$(id).value=allowed.includes(v[key])?v[key]:fallback;
+    for(const [id,key,fallback,allowed] of [['animation-clip','clip','idle',CLIPS],['animation-fps','fps',24,[8,12,16,24,30]],['animation-count','count',24,FRAME_COUNTS],['animation-size','size',256,[128,256,512]]])$(id).value=allowed.includes(v[key])?v[key]:fallback;
     $('animation-amount').value=Number.isFinite(v.amount)?Math.max(0,Math.min(100,v.amount*100)):45;
     $('walk-stride').value=Number.isFinite(v.stride)?Math.max(30,Math.min(120,v.stride*100)):90;
     if(v.power?.type==='custom'&&v.power.vfx){useDesign(v.power.vfx);$('power-brief').value=typeof v.power.brief==='string'?v.power.brief:'';}else{designedVfx=null;$('power-custom-option').hidden=true;$('power-profile').value=Object.hasOwn(POWER_COLORS,v.power?.type)?v.power.type:'luna';}$('power-color').value=/^#[0-9a-f]{6}$/i.test(v.power?.color||'')?v.power.color:designedVfx?.glow||POWER_COLORS[$('power-profile').value];$('power-visible').checked=v.power?.enabled!==false;

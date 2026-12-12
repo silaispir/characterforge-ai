@@ -4,10 +4,10 @@
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const HEX=/^#[0-9a-f]{6}$/i;
-export const ARCHETYPES=['projectile','arrow','beam','shield','nova','orb','aura'];
+export const ARCHETYPES=['projectile','arrow','beam','lightning','shield','nova','orb','aura'];
 export const PARTICLES=['motes','sparks','embers','shards','petals'];
 export const BUILDUPS=['none','aura'];
-export const ARCHETYPE_LABELS={projectile:'Mermi / küre',arrow:'Enerji oku',beam:'Işın',shield:'Kalkan',nova:'Patlama dalgası',orb:'Yörüngeli küre',aura:'Aura'};
+export const ARCHETYPE_LABELS={projectile:'Mermi / küre',arrow:'Enerji oku',beam:'Işın',lightning:'Yıldırım',shield:'Kalkan',nova:'Patlama dalgası',orb:'Yörüngeli küre',aura:'Aura'};
 // Preset motions were designed by Gemini (power-design endpoint) from each power's description
 // and baked in, so the presets animate the same way without an API key.
 // Row: t, leadShoulder, leadElbow, offShoulder, offElbow, lean, crouch, step (see normalizeMotion).
@@ -97,6 +97,15 @@ function rune(c,col,x,y,r,spin,alpha){
   c.strokeStyle=col.core(alpha*.8);for(let i=0;i<6;i++){const a=i*Math.PI/3;c.beginPath();c.moveTo(Math.cos(a)*r*.78,Math.sin(a)*r*.78);c.lineTo(Math.cos(a+Math.PI/3*2)*r*.78,Math.sin(a+Math.PI/3*2)*r*.78);c.stroke();}
   c.restore();
 }
+// A jagged lightning bolt from a to b. The jag pattern re-rolls every `seed` step so the bolt flickers;
+// offsets are largest mid-bolt and pinned at both ends. Branches fork off and fade.
+function bolt(c,col,a,b,u,alpha,rand,width=1,branches=3){
+  if(alpha<=.02)return;const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,n=Math.max(4,Math.min(9,Math.round(len/14))),nx=-dy/len,ny=dx/len,pts=[];
+  for(let i=0;i<=n;i++){const q=i/n,off=i===0||i===n?0:(i%2?1:-1)*(.4+.6*rand())*Math.min(len*.14,22)*Math.sqrt(Math.sin(q*Math.PI));pts.push({x:a.x+dx*q+nx*off,y:a.y+dy*q+ny*off});}
+  const stroke=(w,color)=>{c.lineWidth=w;c.strokeStyle=color;c.beginPath();c.moveTo(pts[0].x,pts[0].y);for(const p of pts.slice(1))c.lineTo(p.x,p.y);c.stroke();};
+  c.lineJoin='miter';c.lineCap='round';stroke(7*u*width,col.glow(.35*alpha));stroke(3*u*width,col.glow(.8*alpha));stroke(1.2*u*width,col.core(alpha));
+  for(let k=0;k<branches;k++){const from=pts[2+Math.floor(rand()*(n-4))],ang=Math.atan2(dy,dx)+(rand()-.5)*1.6,l=len*(.12+rand()*.18);bolt(c,col,from,{x:from.x+Math.cos(ang)*l,y:from.y+Math.sin(ang)*l},u,alpha*.6,rand,width*.5,0);}
+}
 // Rising energy around the whole body: the aura archetype, and the optional buildup of any power.
 function drawAura(c,s,col,body,ground,height,u,phase,a,rand){
   if(a>.02){blob(c,body.x,ground,height*.4,[[0,col.glow(.4*a)],[1,col.glow(0)]]);
@@ -124,11 +133,11 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
     const a0=rand()*TAU,r0=(18+rand()*22)*u,delay=rand()*.35,local=clamp((t.gather*(1+delay)-delay)/(1-delay*.3),0,1),k=1-local,alpha=t.gather*Math.min(1,local*3)*(.4+.6*(1-k)),size=(.9+rand()*.8)*u,side=rand()-.5;
     let x,y,ang;
     if(A==='arrow'){x=focus.x-dir*r0*1.4*Math.pow(k,1.2);y=focus.y+side*6*u*k;ang=dir>0?0:Math.PI;}
-    else if(A==='beam'){const spread=side*1.1;x=focus.x+dir*Math.cos(spread)*r0*1.3*k;y=focus.y+Math.sin(spread)*r0*k;ang=Math.atan2(focus.y-y,focus.x-x);}
+    else if(A==='beam'||A==='lightning'){const spread=side*1.1;x=focus.x+dir*Math.cos(spread)*r0*1.3*k;y=focus.y+Math.sin(spread)*r0*k;ang=Math.atan2(focus.y-y,focus.x-x);}
     else if(A==='shield'){const r=height*.5*(.5+.5*k);x=focus.x+Math.cos(a0)*r*.6;y=focus.y+Math.sin(a0)*r;ang=a0+Math.PI;}
     else if(A==='nova'||A==='aura'){const sx=body.x+side*height*(A==='aura'?.45:.9);x=sx+(focus.x-sx)*(A==='aura'?.3:1)*(1-k);y=ground-(ground-focus.y)*(1-k)*(A==='aura'?1.2:1);ang=-Math.PI/2;}
     else{const a=a0+(1-k)*2.4*(i%2?1:-1),r=r0*Math.pow(k,1.4)+3*u;x=focus.x+Math.cos(a)*r;y=focus.y+Math.sin(a)*r*.8;ang=a+Math.PI/2;}
-    particle(c,s.particles,col,x,y,size,ang,alpha,A==='arrow'||A==='beam'?2:1.2);
+    particle(c,s.particles,col,x,y,size,ang,alpha,A==='arrow'||A==='beam'||A==='lightning'?2:1.2);
   }}
   // 2. Charge: each archetype winds up differently.
   if(t.charge>0){const q=t.charge;
@@ -138,13 +147,14 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
     else if(A==='shield'){c.lineWidth=Math.max(1,1.4*u);for(let k=0;k<2;k++){c.strokeStyle=k?col.accent(.7*q):col.glow(.85*q);c.beginPath();c.ellipse(body.x,ground,(26-k*7)*u*q+4*u,(6-k*1.6)*u*q+1,0,0,TAU);c.stroke();}glowBall(c,col,hand.x,hand.y,2.5*u*q,q*.8);for(let i=0;i<6;i++){const ang=i*TAU/6+phase*5;particle(c,'shards',col,shieldC.x+Math.cos(ang)*18*u*q,shieldC.y+Math.sin(ang)*28*u*q,1.2*u,ang,q*.7);}}
     else if(A==='nova'){glowBall(c,col,novaC.x,novaC.y,(3+6*q)*u,q);c.lineWidth=Math.max(1,2*u);c.strokeStyle=col.glow(.8*q);c.beginPath();c.ellipse(body.x,ground,(46-30*q)*u,(12-8*q)*u,0,0,TAU);c.stroke();}
     else if(A==='orb'){glowBall(c,col,hand.x,hand.y,2.5*u*q,q*.7);}
+    else if(A==='lightning'){glowBall(c,col,hand.x,hand.y,(2+3*q)*u,q);const rand=R(9+Math.floor(phase*40));for(let k=0;k<3;k++){const ang=rand()*TAU,r=(6+10*q)*u;bolt(c,col,{x:hand.x+Math.cos(ang)*r,y:hand.y+Math.sin(ang)*r},hand,u,q*.9,rand,.45,0);}}
     else if(A==='aura'){blob(c,body.x,ground,height*.3*q,[[0,col.glow(.35*q)],[1,col.glow(0)]]);}
   }
   // 2b. Optional buildup: energy rises around the body before the strike, gone soon after release.
   if(s.buildup==='aura'&&A!=='aura')drawAura(c,s,col,body,ground,height,u,phase,Math.max(t.gather,t.charge)*(1-smooth(.42,.56,phase)),R(8));
   // 3. Release flash and shockwave at the archetype's focus.
   if(t.flash>.02){const big=A==='nova'||A==='aura'?1.6:1;blob(c,focus.x,focus.y,26*u*t.flash*big,[[0,col.core(.9*t.flash)],[.2,col.glow(.6*t.flash)],[1,col.glow(0)]]);}
-  const wave=smooth(.40,.62,phase);if(wave>0&&wave<1&&A!=='aura'&&A!=='nova'){c.lineWidth=Math.max(1,3*u*(1-wave));c.strokeStyle=col.glow(.8*(1-wave));c.beginPath();if(A==='arrow'||A==='beam')c.ellipse(focus.x,focus.y,(3+8*wave)*u,(6+24*wave)*u,0,0,TAU);else c.ellipse(focus.x,focus.y,(6+30*wave)*u,(6+24*wave)*u,0,0,TAU);c.stroke();}
+  const wave=smooth(.40,.62,phase);if(wave>0&&wave<1&&A!=='aura'&&A!=='nova'&&A!=='lightning'){c.lineWidth=Math.max(1,3*u*(1-wave));c.strokeStyle=col.glow(.8*(1-wave));c.beginPath();if(A==='arrow'||A==='beam'||A==='lightning')c.ellipse(focus.x,focus.y,(3+8*wave)*u,(6+24*wave)*u,0,0,TAU);else c.ellipse(focus.x,focus.y,(6+30*wave)*u,(6+24*wave)*u,0,0,TAU);c.stroke();}
   const reach=Math.min(Math.max(launch.x,W-launch.x)*.8,height*.75),end={x:clamp(launch.x+dir*reach,W*.14,W*.86),y:launch.y};
   if(s.archetype==='projectile'||s.archetype==='arrow'){
     const fast=s.archetype==='arrow',tr=fast?smooth(.40,.60,phase):t.travel,x=hand.x+(end.x-hand.x)*tr,y=hand.y-Math.sin(tr*Math.PI)*(fast?2:9)*u,alive=t.sustain*(1-t.impact*.95);
@@ -160,6 +170,14 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
       c.fillStyle=g;c.beginPath();c.moveTo(0,-5*u*w*wob);c.lineTo(len,-9*u*w);c.lineTo(len,9*u*w);c.lineTo(0,5*u*w*wob);c.closePath();c.fill();
       c.fillStyle=col.core(.95*w);c.fillRect(0,-1.4*u*w,len*.96,2.8*u*w);
       for(let i=0;i<16;i++){const q=(rand()+phase*3)%1;particle(c,s.particles,col,q*len,(rand()-.5)*14*u*w,.8*u,0,w*(1-q*.6),1.5);}c.restore();glowBall(c,col,hand.x,hand.y,6*u*w,w);}
+  }else if(s.archetype==='lightning'){
+    // The bolt strikes instantly, flickers (jag pattern re-rolls ~30x per clip) and pulses while it holds.
+    const w=t.sustain,flick=.75+.25*Math.sin(phase*90);
+    const far={x:clamp(hand.x+dir*Math.max(reach,W*.42),W*.06,W*.94),y:end.y+4*u};
+    if(w>.02){bolt(c,col,hand,far,u,w*flick,R(20+Math.floor(phase*30)),1.1,3);glowBall(c,col,hand.x,hand.y,5*u*w,w);
+      const rand=R(21);for(let i=0;i<14;i++){const ang=rand()*TAU,d=(4+rand()*18)*u*(.6+.4*flick);particle(c,'sparks',col,far.x+Math.cos(ang)*d,far.y+Math.sin(ang)*d,1*u,ang,w*(.5+.5*rand()),1.6);}
+      blob(c,far.x,far.y,16*u*w,[[0,col.core(.8*w)],[.35,col.glow(.5*w)],[1,col.glow(0)]]);}
+    if(t.impact>0){const k=smooth(.70,.95,phase);c.lineWidth=2*u*(1-k);c.strokeStyle=col.accent(t.impact);c.beginPath();c.arc(far.x,far.y,(6+24*k)*u,0,TAU);c.stroke();}
   }else if(s.archetype==='shield'){
     const rand=R(4),w=t.sustain+t.flash*.3,cx=shieldC.x,cy=shieldC.y,r=height*.46;
     if(w>.02){c.save();c.translate(cx,cy);c.scale(dir,1);c.lineWidth=Math.max(1.5,2.2*u);
@@ -194,6 +212,7 @@ export const CHOREOGRAPHY={
   projectile:{pose:'throw',label:'Elini kaldırıp fırlatır',prompt:'OVERHAND THROW: frames 1-2 the casting arm swings back and UP until the open palm is above the head, the other arm points at the target; frame 3 arm cocked high behind the head, torso twisted back, weight on the back foot; frame 4 whipping overhand throw, arm coming over the shoulder; frames 5-6 follow-through with the throwing arm fully extended forward at shoulder height, palm open toward the target, weight on the front foot; frames 7-8 recover to neutral.'},
   arrow:{pose:'draw',label:'Ok çeker ve bırakır',prompt:'DRAW AND LOOSE: frames 1-2 raise the bow arm (or a pointing casting arm) straight toward the target at shoulder height, the other hand pulls back to the cheek; frame 3 full draw, rear elbow high, torso side-on; frame 4 release, the drawing hand snaps backward past the ear; frames 5-6 hold the follow-through with the front arm still extended; frames 7-8 lower the arms and recover.'},
   beam:{pose:'push',label:'İki eliyle ışın iter',prompt:'TWO-HANDED BEAM PUSH: frames 1-2 both hands pulled back to one hip and cupped together, knees bent; frame 3 deeper wind-up, torso twisted away from the target; frame 4 thrust BOTH arms straight forward, palms out, wrists together; frames 5-6 hold both arms locked forward in a wide braced stance, leaning into the recoil; frames 7-8 relax.'},
+  lightning:{pose:'strike',label:'Yıldırım çağırıp savurur',prompt:'CALL AND HURL LIGHTNING: frames 1-2 the casting arm rises straight up toward the sky, palm open, the other arm low for balance; frame 3 arm high overhead, body stretched tall, weight back; frame 4 the arm whips down and forward, pointing two fingers or an open palm at the target; frames 5-6 hold the arm fully extended at shoulder height toward the target, body leaning in; frames 7-8 recover to neutral.'},
   shield:{pose:'guard',label:'Kalkanı kaldırır',prompt:'RAISE A BARRIER: frames 1-2 plant the feet wide and raise the guarding forearm across the chest; frame 3 both arms rise up in front of the body; frame 4 slam the forearm and open palm forward to project a barrier; frames 5-6 braced guard with the arm raised in front of the face and chest, knees bent, leaning forward; frames 7-8 lower the arms and recover.'},
   nova:{pose:'slam',label:'Zıplayıp yere vurur',prompt:'GROUND SLAM: frames 1-2 crouch and draw both fists to the chest; frame 3 leap upward with both fists raised high overhead; frame 4 smash both fists down to the ground in a low crouch; frames 5-6 hold the low crouch with arms spread wide; frames 7-8 stand back up.'},
   orb:{pose:'raise',label:'Küreyi başının üstünde büyütüp atar',prompt:'OVERHEAD SPHERE: frames 1-2 both arms sweep upward; frame 3 both hands raised high above the head, palms up and apart as if holding a large sphere; frame 4 lean back with the arms still high; frames 5-6 hurl both hands forward and down from above the head toward the target; frames 7-8 arms lower, recovery.'},

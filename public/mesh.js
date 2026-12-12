@@ -46,6 +46,7 @@ export function castPose(style,t,a,layered=false){
   else if(style==='slam'){const rise=smooth(.12,.3,t)*(1-smooth(.36,.42,t)),slam=smooth(.38,.44,t)*(1-smooth(.7,.95,t));rootY=.02*antic*(1-rise)-.07*rise+.04*slam;lean=.025*slam;reach=[2.6*rise+.9*slam,2.6*rise+.9*slam];}
   else if(style==='raise'){const up=smooth(.04,.34,t)*(1-smooth(.5,.62,t)),hurl=smooth(.48,.58,t)*(1-smooth(.75,.95,t));rootY=-.016*up+.01*hurl;lean=-.03*up+.04*hurl;reach=[2.7*up+1.2*hurl,2.7*up+1.3*hurl];}
   else if(style==='powerup'){const crouch=smooth(.05,.32,t)*(1-smooth(.36,.44,t));rootY=.035*crouch-.012*hold;rootX=.003*shake*hold;lean=-.02*hold;reach=[-.12*crouch+.7*hold,-.12*crouch+.7*hold];}
+  else if(style==='strike'){rootX=-.004*antic+.008*release;rootY=.01*antic;lean=-.03*antic+.05*release;reach=[.2*antic+.3*release,2.9*antic+1.5*release-.1*recoil];}
   else{rootX=-.006*antic+.008*release;rootY=.022*antic-.008*release+.006*recoil;lean=-.035*antic+.06*release-.015*recoil;reach=[.06*antic+.25*release,2.4*antic+1.4*release-.15*recoil];}
   reach=reach.map(v=>v*(layered?Math.min(1,a/.55):a));
   if(!layered)reach=reach.map((v,i)=>Math.max(-.143,Math.min(i?.13:.065,v)));

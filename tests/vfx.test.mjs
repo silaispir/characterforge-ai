@@ -103,3 +103,9 @@ test('aura buildup is kept for attacks, dropped for the aura archetype and drawn
   assert.equal(normalizeVfx({archetype:'beam',buildup:'bogus'}).buildup,undefined);
   for(const id of ['luna','aras','veyra'])assert.ok(['projectile','nova','orb'].includes(PRESETS[id].archetype),id+' strikes the enemy');
 });
+
+test('lightning is a first-class archetype with its own strike pose and Gemini guide entry',async()=>{
+  const {CHOREOGRAPHY,ARCHETYPE_LABELS}=await import('../public/vfx.js');const {VFX_GUIDE}=await import('../server/power-design.mjs');
+  assert.ok(ARCHETYPES.includes('lightning'));assert.equal(normalizeVfx({archetype:'lightning',buildup:'aura'}).archetype,'lightning');
+  assert.equal(CHOREOGRAPHY.lightning.pose,'strike');assert.equal(ARCHETYPE_LABELS.lightning,'Yıldırım');assert.match(VFX_GUIDE,/lightning = a jagged/);
+});

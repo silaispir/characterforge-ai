@@ -26,12 +26,12 @@ export function buildPrompt(brief, isEdit = false) {
     brief.revision ? `Requested changes: ${brief.revision}` : ''
   ].filter(Boolean).join('\n');
 }
-export function decodePng(dataUrl, maxBytes = 8 * 1024 * 1024) {
+export function decodePng(dataUrl, maxBytes = 8 * 1024 * 1024, maxSide = 4096) {
   if (typeof dataUrl !== 'string' || dataUrl.length > Math.ceil(maxBytes*4/3)+64 || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(dataUrl)) throw new HttpError(400, `En fazla ${Math.round(maxBytes/1024**2)} MB boyutunda PNG gerekli.`);
   const bytes = Buffer.from(dataUrl.split(',')[1], 'base64');
   if (bytes.length > maxBytes || bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || bytes.subarray(12, 16).toString() !== 'IHDR') throw new HttpError(400, 'Geçerli bir PNG gerekli.');
   const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
-  if (!width || !height || width > 4096 || height > 4096) throw new HttpError(400, 'PNG boyutları en fazla 4096 × 4096 olabilir.');
+  if (!width || !height || width > maxSide || height > maxSide) throw new HttpError(400, `PNG boyutları en fazla ${maxSide} × ${maxSide} olabilir.`);
   return { bytes, width, height };
 }
 export function validateGeneration(input = {}) {

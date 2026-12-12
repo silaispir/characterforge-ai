@@ -50,3 +50,18 @@ test('HD sixteen-frame export packs four clips including a non-looping cast',()=
   const out=validateAnimation(input),meta=JSON.parse(animationFiles(out,'importer')['Assets/CharacterForge/Characters/Animated-hero/animation-set.json']);
   assert.equal(meta.sheetColumns,8);assert.equal(meta.rowsPerClip,2);assert.equal(meta.clips[3].id,'cast');assert.equal(meta.clips[3].loop,false);assert.equal(meta.clips[3].frames.length,16);assert.equal(meta.power.type,'sera');
 });
+
+test('24 and 30 frame clips: atlas stays 4096 px wide and at most 8192 px tall, export accepts them',async()=>{
+  const {frameCountAllowed}=await import('../public/animation.js');
+  assert.deepEqual(atlasLayout(24,256),{columns:16,rowsPerClip:2,width:4096,height:2048});
+  assert.deepEqual(atlasLayout(30,128),{columns:30,rowsPerClip:1,width:3840,height:512});
+  assert.deepEqual(atlasLayout(24,512),{columns:8,rowsPerClip:3,width:4096,height:6144});
+  assert.deepEqual(atlasLayout(30,512),{columns:8,rowsPerClip:4,width:4096,height:8192});
+  for(const n of [24,30])assert.ok(frameCountAllowed(n));assert.ok(!frameCountAllowed(20));
+  const plan=framePlan(24,256);assert.equal(plan[1].frames[23].phase,23/24);assert.equal(plan[3].frames[23].phase,1);
+  const input=payload();Object.assign(input,{fps:31});assert.throws(()=>validateAnimation(input),/FPS/);
+  Object.assign(input,{fps:24,frameCount:20});assert.throws(()=>validateAnimation(input),/kare sayısı/);
+  const big=payload();Object.assign(big,{frameSize:128,frameCount:30,fps:30,sheet:png(3840,384),clips:big.clips.map(c=>({...c,frames:Array(30).fill(png(128,128))}))});
+  const out=validateAnimation(big);assert.equal(out.clips[0].frames.length,30);assert.equal(out.fps,30);
+  const {decodePng}=await import('../server/domain.mjs');assert.equal(decodePng(png(4096,8192),48*1024*1024,8192).height,8192);assert.throws(()=>decodePng(png(4096,8192)),/4096/);
+});

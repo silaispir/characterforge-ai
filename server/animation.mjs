@@ -1,16 +1,16 @@
 import {normalizeVfx} from '../public/vfx.js';
 import {HttpError,validateBrief,decodePng,slugify} from './domain.mjs';
-import {atlasLayout,CLIPS} from '../public/animation.js';
+import {atlasLayout,CLIPS,frameCountAllowed} from '../public/animation.js';
 export function validateAnimation(input){
   const brief=validateBrief(input),size=input.frameSize,count=input.frameCount,fps=input.fps;
-  if(![128,256,512].includes(size)||![4,6,8,12,16].includes(count)||!Number.isInteger(fps)||fps<4||fps>24)throw new HttpError(400,'Geçersiz animasyon boyutu, kare sayısı veya FPS.');
+  if(![128,256,512].includes(size)||!frameCountAllowed(count,size)||!Number.isInteger(fps)||fps<4||fps>30)throw new HttpError(400,'Geçersiz animasyon boyutu, kare sayısı veya FPS.');
   const method=input.method??'continuous-mesh';
   if(!['continuous-mesh','sprite-sheet','layered-cutout'].includes(method))throw new HttpError(400,'Geçersiz animasyon yöntemi.');
   const pivotY=method==='sprite-sheet'?(input.pivotY??0):.16;
   if(![0,.5,.16].includes(pivotY))throw new HttpError(400,'Geçersiz kare pivotu.');
   if(!Number.isInteger(input.ppu)||input.ppu<8||input.ppu>1024)throw new HttpError(400,'PPU 8–1024 arasında olmalı.');
   if(!Array.isArray(input.clips)||![3,4].includes(input.clips.length))throw new HttpError(400,'Bekleme, yürüme, zıplama ve isteğe bağlı güç klibi gerekli.');
-  const ids=CLIPS.slice(0,input.clips.length),layout=atlasLayout(count,size,ids.length),sheet=decodePng(input.sheet,24*1024*1024);
+  const ids=CLIPS.slice(0,input.clips.length),layout=atlasLayout(count,size,ids.length),sheet=decodePng(input.sheet,48*1024*1024,8192);
   if(sheet.width!==layout.width||sheet.height!==layout.height)throw new HttpError(400,'Sprite sheet boyutu uyuşmuyor.');
   const clips=ids.map((id,i)=>{
     const clip=input.clips[i];

@@ -19,5 +19,8 @@ export function framePlan(count=8,size=256) {
   const layout=atlasLayout(count,size);
   return CLIPS.map((id,row)=>({id,loop:id==='idle'||id==='walk',frames:Array.from({length:count},(_,index)=>({index,x:index%layout.columns*size,y:(row*layout.rowsPerClip+Math.floor(index/layout.columns))*size,width:size,height:size,phase:index/((id==='jump'||id==='cast')?count-1:count)}))}));
 }
-export function atlasLayout(count,size,clipCount=CLIPS.length){const columns=size===512?Math.min(count,8):count,rowsPerClip=Math.ceil(count/columns);return {columns,rowsPerClip,width:columns*size,height:rowsPerClip*clipCount*size};}
+// The atlas is at most 4096 px wide; 24/30 frames of 512 px make it 6144/8192 px tall (frames ship as separate PNGs too).
+export const FRAME_COUNTS=[4,6,8,12,16,24,30],MAX_ATLAS=4096,MAX_ATLAS_HEIGHT=8192;
+export const frameCountAllowed=count=>FRAME_COUNTS.includes(count);
+export function atlasLayout(count,size,clipCount=CLIPS.length){const columns=Math.min(count,Math.floor(MAX_ATLAS/size)),rowsPerClip=Math.ceil(count/columns);return {columns,rowsPerClip,width:columns*size,height:rowsPerClip*clipCount*size};}
 export { renderMeshFrame as renderFrame } from './mesh.js';
