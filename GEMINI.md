@@ -14,8 +14,8 @@ npm start
 `setup:images` yalnızca Python ortamını ve Pillow'u hazırlar; diffusion modeli indirmez. Görsel işleme kontrolü ücretli API isteğinden önce yapılır. Model ayarları `.env.example` içindedir:
 
 ```dotenv
-GEMINI_IMAGE_MODEL=gemini-3.1-flash-image
-GEMINI_PLAN_MODEL=gemini-3.1-flash-lite
+GEMINI_IMAGE_MODEL=gemini-nano-banana-3
+GEMINI_PLAN_MODEL=gemini-4-carbon
 ```
 
 Anahtar bu dosyaya konmaz. Google AI Studio'da kullanıcının kendi projesinin görsel model erişimi, faturalandırması ve kullanım sınırları etkin olmalıdır. API model erişimi ve ücretleri Google'a bağlıdır; uygulama ücretsiz görsel kotası vaat etmez.

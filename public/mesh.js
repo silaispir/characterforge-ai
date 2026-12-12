@@ -54,11 +54,11 @@ export function castPose(style,t,a,layered=false){
 // Plays Gemini-designed keyframes (see normalizeMotion in vfx.js) with eased interpolation.
 export function motionPose(motion,t,a,layered=false){
   const keys=motion.keys;let i=0;while(i<keys.length-2&&t>keys[i+1].t)i++;
-  const k0=keys[i],k1=keys[i+1],u=k1.t>k0.t?smooth(0,1,(t-k0.t)/(k1.t-k0.t)):0,v=f=>mix(k0[f],k1[f],u),rad=Math.PI/180;
+  const k0=keys[i],k1=keys[i+1],u=k1.t>k0.t?smooth(0,1,(t-k0.t)/(k1.t-k0.t)):0,v=f=>mix(k0[f]??0,k1[f]??0,u),rad=Math.PI/180;
   const scale=layered?Math.min(1,a/.55):a;
   let reach=[v('offShoulder')*rad*scale*(v('offShoulder')<100?.45:1),v('leadShoulder')*rad*scale],bend=[v('offElbow')*rad*scale,v('leadElbow')*rad*scale];
   if(!layered){reach=reach.map((r,i)=>Math.max(-.143,Math.min(i?.13:.065,r)));bend=bend.map(b=>Math.min(.1,b));}
-  return {rootX:0,rootY:.03*v('crouch')*a,lean:v('lean')*rad*.6*a,reach,bend};
+  return {rootX:.012*v('step')*a,rootY:.03*v('crouch')*a,lean:v('lean')*rad*.6*a,reach,bend};
 }
 export function poseMatrices(clip,phase,amount,rig,stride=0.9,{castStyle='throw',layered=false,motion=null}={}){
   const t=Math.max(0,Math.min(1,phase)),s=Math.sin(t*Math.PI*2),c=Math.cos(t*Math.PI*2),a=amount;

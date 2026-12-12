@@ -11,7 +11,10 @@ export async function geminiFailure(response,model){
   const restricted=reasons.some(r=>['API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','SERVICE_DISABLED'].includes(r));
   const code=response.status===429?(quotaZero?'quota-zero':'rate-limit'):response.status===402?'billing-required':keyInvalid||response.status===401?'invalid-key':restricted||response.status===403?'access-denied':response.status===404?'model-unavailable':'provider-error';
   const messages={'quota-zero':'Bu görsel modeli için kullanılabilir kota 0. Yeni anahtar almak tek başına kota açmaz. Google AI Studio’da model erişimini, faturalandırmayı ve krediyi kontrol et.','rate-limit':'Gemini kotası veya istek sınırı doldu. Google AI Studio kullanım ekranını kontrol et.','billing-required':'Google görsel üretimi için ödeme veya kullanılabilir kredi istiyor.','invalid-key':'Gemini API anahtarı geçersiz.','access-denied':'Gemini anahtarının bu modele erişimi yok.','model-unavailable':'Seçilen Gemini modeli bulunamadı.','provider-error':'Gemini isteği tamamlayamadı. Model ve istek ayarlarını kontrol et.'};
-  const error=new HttpError(response.status===429?429:502,messages[code]+(code==='rate-limit'&&retryAfterSeconds?' Google en az '+retryAfterSeconds+' saniye beklemeni öneriyor.':''));
+  // A free-tier limit on a paid-only model is not a wait-and-retry case: the
+  // key's Google project simply has no billing, so say that plainly.
+  const freeTierBlock=code==='rate-limit'&&freeTier;
+  const error=new HttpError(response.status===429?429:502,freeTierBlock?`Bu anahtarın Google projesi ücretsiz katmanda; ${model} ücretsiz kotada çalışmıyor. Google AI Studio’da anahtarın projesi için faturalamayı (Set up billing) aç. Google isteği üretimden önce reddetti, ücret alınmadı.`:messages[code]+(code==='rate-limit'&&retryAfterSeconds?' Google en az '+retryAfterSeconds+' saniye beklemeni öneriyor.':''));
   // Return booleans and bounded numbers only; upstream message, project ids,
   // quota strings and credentials are never forwarded.
   error.diagnostics={code,model,upstreamStatus:response.status,quotaZero,freeTier,...(retryAfterSeconds!=null?{retryAfterSeconds}:{})};return error;

@@ -121,3 +121,11 @@ test('crouching in a cast keeps the knees in line: legs shorten instead of bowin
   for(const x of [.37,.63]){const kneeY=(1+rig.hip)/2,knee=deformPoint(x,kneeY,skinWeights(x,kneeY,rig),pose.matrices),hipP=deformPoint(x,rig.hip+.06,skinWeights(x,rig.hip+.06,rig),pose.matrices),foot=deformPoint(x,.97,skinWeights(x,.97,rig),pose.matrices);
     const line=hipP.x+(foot.x-hipP.x)*(knee.y-hipP.y)/(foot.y-hipP.y);assert.ok(Math.abs(knee.x-line)<.02,'knee stays near the hip-foot line');}
 });
+
+test('motion step shifts the body root and older keys without step still play',async()=>{
+  const {motionPose}=await import('../public/mesh.js');
+  const keys=[{t:0,leadShoulder:0,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0,step:0},{t:.5,leadShoulder:90,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0,step:1},{t:1,leadShoulder:0,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0,step:0}];
+  assert.ok(motionPose({keys},.5,1,true).rootX>.01);
+  const old=keys.map(({step,...k})=>k);const p=motionPose({keys:old},.5,1,true);
+  assert.equal(p.rootX,0);assert.ok(Number.isFinite(p.reach[1]));
+});

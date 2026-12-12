@@ -50,7 +50,7 @@ export async function planProject(request,{apiKey,model='gemini-3.1-flash-lite',
   for(const [field,maxLength] of [['name',80],['role',150],['description',2400]])characterSchema.items.properties[field]={type:'string',maxLength};
   for(const [field,maxLength] of [['name',100],['prompt',2000]])characterSchema.items.properties.animations.items.properties[field]={type:'string',maxLength};
   for(const [field,maxLength] of [['name',100],['description',1000]])characterSchema.items.properties.abilities.items.properties[field]={type:'string',maxLength};
-  const output=await geminiContent({apiKey,model,parts,fetchImpl,generationConfig:{maxOutputTokens:12000,responseMimeType:'application/json',responseJsonSchema:strictSchema}});
+  const output=await geminiContent({apiKey,model,parts,fetchImpl,generationConfig:{maxOutputTokens:24000,responseMimeType:'application/json',responseJsonSchema:strictSchema}});
   const raw=output.filter(p=>p.text&&!p.thought).map(p=>p.text).join('').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
   let result;try{result=JSON.parse(raw);}catch{throw new HttpError(502,'Gemini geçerli bir proje planı döndürmedi. Metin isteği ücretlenmiş olabilir.');}
   try{return validateProjectPlan(result,request.characterCount);}catch(error){throw new HttpError(502,'Gemini planı doğrulanamadı: '+(error.status===400?error.message:'Beklenen plan yapısı eksik.')+' Otomatik tekrar yapılmadı.');}

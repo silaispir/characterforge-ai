@@ -1,6 +1,6 @@
 import {PRESETS,normalizeVfx,renderVfx} from './vfx.js';
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-export const POWER_NAMES={luna:'Anı Damlası',sera:'Yankı Oku',aras:'Zaman Kalkanı',veyra:'Tutulma'};
+export const POWER_NAMES={luna:'Anı Damlası',sera:'Yankı İzi',aras:'Zaman Mandalı',veyra:'Tutulma'};
 export const POWER_COLORS={luna:'#71e1d2',sera:'#9be38c',aras:'#e8bd74',veyra:'#b49aef'};
 export function powerTiming(phase){const p=Math.max(0,Math.min(1,phase));return {charge:smooth(.06,.32,p)*(1-smooth(.72,.96,p)),release:smooth(.38,.46,p)*(1-smooth(.78,.94,p)),travel:smooth(.42,.82,p)};}
 export function powerSpec(profile){

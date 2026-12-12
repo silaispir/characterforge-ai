@@ -33,3 +33,7 @@ test('Gemini diagnostic metadata redacts upstream identifiers, messages and secr
 test('key inspection performs one metadata GET, never an image request or a key in URL',async()=>{
  const calls=[];const result=await inspectGeminiKey({apiKey:'private-key',model:'gemini-test',fetchImpl:async(url,init)=>{calls.push({url,init});return {ok:true,json:async()=>({supportedGenerationMethods:['generateContent']})};}});assert.equal(result.imageRequests,0);assert.equal(result.imageQuotaVerified,false);assert.equal(calls.length,1);assert.ok(!calls[0].url.includes('private-key'));assert.equal(calls[0].init.body,undefined);
 });
+test('free-tier limit on a paid-only model explains billing instead of a long wait',async()=>{
+ const e=await geminiFailure({status:429,json:async()=>({error:{details:[{violations:[{quotaValue:'25',quotaId:'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]},{retryDelay:'50000s'}]}})},'gemini-nano-banana-3');
+ assert.equal(e.diagnostics.code,'rate-limit');assert.equal(e.diagnostics.freeTier,true);assert.match(e.message,/faturalamayı/);assert.match(e.message,/ücret alınmadı/);assert.ok(!e.message.includes('saniye'));
+});

@@ -18,7 +18,7 @@ test('VFX specs are normalized: unknown archetypes, bad colours and extreme inte
   assert.equal(v.archetype,'projectile');assert.equal(v.particles,'motes');assert.equal(v.core,'#ffffff');assert.equal(v.glow,'#abcdef');assert.equal(v.accent,'#abcdef');assert.equal(v.intensity,1.5);
   assert.equal(normalizeVfx(null,'#112233').glow,'#112233');
   for(const preset of Object.values(PRESETS)){const n=normalizeVfx(preset);assert.ok(ARCHETYPES.includes(n.archetype));assert.deepEqual(n,{...preset});}
-  assert.equal(powerSpec({type:'aras'}).archetype,'shield');assert.equal(powerSpec({type:'sera',color:'#010203'}).glow,'#010203');
+  assert.equal(powerSpec({type:'aras'}).archetype,'nova');assert.equal(powerSpec({type:'sera',color:'#010203'}).glow,'#010203');
   assert.equal(powerSpec({type:'custom',color:'#445566',vfx:{archetype:'beam'}}).archetype,'beam');
 });
 test('VFX timeline gathers before release, flashes at release and ends on a clean neutral frame',()=>{
@@ -75,12 +75,12 @@ test('each archetype has its own body choreography and the moving hand is found 
 });
 test('atelier cast sheet: consent and key gates, power choreography in the prompt, one 1K image, VFX layer flag',async()=>{
   const calls=[];const server=createServer({cloudReady:async()=>true,cloudProcessor:async({mode})=>{assert.equal(mode,'sheet');return {sheet:png(32,32),frames:Array(8).fill(png())};},fetchImpl:async(url,init)=>{calls.push(JSON.parse(init.body));return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{inlineData:{mimeType:'image/png',data:png(64,64).split(',')[1]}}]}}]})};}});
-  const body={name:'Aras',description:'Yetişkin saat ustası muhafız.',style:'painted',view:'front',reference:png(),power:{name:'Zaman Kalkanı',description:'Bronz kalkan',vfx:PRESETS.aras}};
+  const body={name:'Aras',description:'Yetişkin saat ustası muhafız.',style:'painted',view:'front',reference:png(),power:{name:'Zaman Mandalı',description:'Yere vurup zaman dalgası yayar',vfx:PRESETS.aras}};
   assert.equal((await dispatch(server,body,'customer-key-123456','/api/cast-sheet')).status,400);assert.equal(calls.length,0);
   assert.equal((await dispatch(server,{...body,billingConsent:true,approvedImageRequests:1},null,'/api/cast-sheet')).status,401);assert.equal(calls.length,0);
   const r=await dispatch(server,{...body,billingConsent:true,approvedImageRequests:1},'customer-key-123456','/api/cast-sheet');
   assert.equal(r.status,200);assert.equal(r.data.frames.length,8);assert.equal(r.data.vfxLayer,true);assert.equal(calls.length,1);
-  const prompt=calls[0].contents[0].parts[0].text;assert.match(prompt,/RAISE A BARRIER/);assert.match(prompt,/NO magic effects/);assert.equal(calls[0].generationConfig.imageConfig.imageSize,'1K');
+  const prompt=calls[0].contents[0].parts[0].text;assert.match(prompt,/GROUND SLAM/);assert.match(prompt,/NO magic effects/);assert.equal(calls[0].generationConfig.imageConfig.imageSize,'1K');
 });
 
 test('power design asks Gemini for motion keyframes and keeps them',async()=>{
@@ -95,4 +95,11 @@ test('every preset carries its own Gemini-designed motion, released at t=0.42',(
   const seen=new Set();
   for(const [id,preset] of Object.entries(PRESETS)){const m=normalizeVfx(preset).motion;assert.ok(m,id);assert.equal(m.keys[0].t,0);assert.equal(m.keys.at(-1).t,1);assert.ok(m.keys.some(k=>k.t===.42),id+' release key');seen.add(JSON.stringify(m.keys));assert.equal(powerSpec({type:id}).motion.keys.length,m.keys.length);}
   assert.equal(seen.size,4,'motions differ');
+});
+
+test('aura buildup is kept for attacks, dropped for the aura archetype and drawn before release',()=>{
+  assert.equal(normalizeVfx({archetype:'projectile',buildup:'aura'}).buildup,'aura');
+  assert.equal(normalizeVfx({archetype:'aura',buildup:'aura'}).buildup,undefined);
+  assert.equal(normalizeVfx({archetype:'beam',buildup:'bogus'}).buildup,undefined);
+  for(const id of ['luna','aras','veyra'])assert.ok(['projectile','nova','orb'].includes(PRESETS[id].archetype),id+' strikes the enemy');
 });

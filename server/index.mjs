@@ -13,7 +13,15 @@ import {characterSetFiles} from './character-set.mjs';
 import {generateGeminiImages,userGeminiKey,DEFAULT_GEMINI_IMAGE_MODEL} from './gemini.mjs';
 import {inspectGeminiKey} from './gemini-diagnostics.mjs';
 import {providerFetch} from './provider-network.mjs';
-import {resolveGeminiModels} from './gemini-models.mjs';
+import {resolveGeminiModels,FREE_PLAN_MODEL} from './gemini-models.mjs';
+// The top reasoning model needs a billed key. When Google refuses it before any
+// tokens are generated (zero quota, free-tier limit, no billing, model hidden) retry once on the
+// free text model so free-tier users still get a plan/motion design.
+const UNCHARGED_REFUSALS=new Set(['quota-zero','billing-required','model-unavailable','access-denied']);
+export async function withPlanFallback(model,run){
+  try{return {model,result:await run(model)};}
+  catch(error){const d=error?.diagnostics||{},refused=UNCHARGED_REFUSALS.has(d.code)||(d.code==='rate-limit'&&d.freeTier);if(model===FREE_PLAN_MODEL||!refused)throw error;return {model:FREE_PLAN_MODEL,result:await run(FREE_PLAN_MODEL)};}
+}
 import {processCloudImages,assetProcessingReady} from './asset-processing.mjs';
 import {validateProjectRequest,validateProjectPlan,planProject,generateProjectSheet,projectFiles} from './project.mjs';
 
@@ -25,7 +33,7 @@ const projectImporter = await readFile(new URL('../unity/Editor/CharacterForgePr
 const MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1.5';
 const KEY = process.env.OPENAI_API_KEY?.trim();
 const GEMINI_IMAGE_MODEL=process.env.GEMINI_IMAGE_MODEL||DEFAULT_GEMINI_IMAGE_MODEL;
-const GEMINI_PLAN_MODEL=process.env.GEMINI_PLAN_MODEL||'gemini-3.1-flash-lite';
+const GEMINI_PLAN_MODEL=process.env.GEMINI_PLAN_MODEL||'gemini-4-carbon';
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png':'image/png', '.webp':'image/webp', '.gif':'image/gif' };
 const headers = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -102,7 +110,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
             const result=await cloudProcessor({views,production:input.production===true,model:imageModelId});decodePng(result.image);
             return json(res,200,{...result,model:imageModelId,provider:'gemini',source:'ai',createdAt:new Date().toISOString(),billing:{provider:'Google',account:'user-owned-key',imageRequests:count}});
           }catch(error){
-            throw new HttpError(error.status||502,(error.status?error.message:'Gemini üretimi tamamlanamadı.')+` ${completed} görsel yanıtı alındı. Gönderilen istekler ücretlenmiş olabilir; yeniden denemeden önce Google kullanımını kontrol et.`,error.diagnostics);
+            throw new HttpError(error.status||502,(error.status?error.message:'Gemini üretimi tamamlanamadı.')+(error.diagnostics?.freeTier&&completed===0?'':` ${completed} görsel yanıtı alındı. Gönderilen istekler ücretlenmiş olabilir; yeniden denemeden önce Google kullanımını kontrol et.`),error.diagnostics);
           }finally{generating=false;}
         }
         if (!apiKey) throw new HttpError(503, 'AI bağlantısı kurulmamış. .env dosyasına OPENAI_API_KEY ekleyip uygulamayı yeniden başlat. Örnekler ve PNG içe aktarma çalışır.');
@@ -135,7 +143,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
         const input=await body(req),request=validateProjectRequest(input),key=userGeminiKey(req.headers['x-gemini-api-key']);
         if(input.textConsent!==true)throw new HttpError(400,'Plan için bir Gemini metin isteğini onayla.');
         if(generating)throw new HttpError(429,'Başka bir üretim sürüyor.');generating=true;
-        try{const planModelId=(await resolveModels(key)).plan,plan=await planProject(request,{apiKey:key,model:planModelId,fetchImpl});return json(res,200,{plan,model:planModelId,billing:{account:'user-owned-key',textRequests:1}});}finally{generating=false;}
+        try{const {model:planModelId,result:plan}=await withPlanFallback((await resolveModels(key)).plan,model=>planProject(request,{apiKey:key,model,fetchImpl}));return json(res,200,{plan,model:planModelId,billing:{account:'user-owned-key',textRequests:1}});}finally{generating=false;}
       }
       if(req.method==='POST'&&url.pathname.startsWith('/api/3d/')){
         const input=await body(req,30*1024*1024),key=userTripoKey(req.headers['x-tripo-api-key']),route=url.pathname.slice(8),consent=input.billingConsent===true;
@@ -151,7 +159,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
       if(req.method==='POST'&&url.pathname==='/api/power-design'){
         const input=await body(req,16*1024),request=validatePowerDesignRequest(input),key=userGeminiKey(req.headers['x-gemini-api-key']);
         if(input.textConsent!==true)throw new HttpError(400,'Efekt tasarımı için bir Gemini metin isteğini onayla.');
-        const planModelId=(await resolveModels(key)).plan,vfx=await designPower(request,{apiKey:key,model:planModelId,fetchImpl});
+        const {model:planModelId,result:vfx}=await withPlanFallback((await resolveModels(key)).plan,model=>designPower(request,{apiKey:key,model,fetchImpl}));
         return json(res,200,{vfx,model:planModelId,billing:{account:'user-owned-key',textRequests:1}});
       }
       if(req.method==='POST'&&url.pathname==='/api/cast-sheet'){
@@ -161,7 +169,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
         if(!(await cloudReady()))throw new HttpError(503,'Görsel işleme bileşeni gerekli. npm run setup:images. Ücretli istek gönderilmedi.');
         generating=true;
         try{const imageModelId=(await resolveModels(key)).image,image=await generateProjectSheet({character:request.character,animation:castAnimation(request.character),reference:request.reference,style:request.style,view:request.view,resolution:'1K',model:imageModelId,apiKey:key,fetchImpl});const result=await cloudProcessor({mode:'sheet',image});return json(res,200,{...result,id:'cast',vfxLayer:true,model:imageModelId,billing:{account:'user-owned-key',imageRequests:1}});}
-        catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Büyü animasyonu üretilemedi.')+' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.',error.diagnostics);}finally{generating=false;}
+        catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Büyü animasyonu üretilemedi.')+(error.diagnostics?.freeTier?'':' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.'),error.diagnostics);}finally{generating=false;}
       }
       if(req.method==='POST'&&url.pathname==='/api/project-sheet'){
         const input=await body(req),key=userGeminiKey(req.headers['x-gemini-api-key']),plan=validateProjectPlan(input.plan);
@@ -172,7 +180,7 @@ export function createServer({ apiKey = KEY, imageModel = MODEL, fetchImpl = pro
         if(!(await cloudReady()))throw new HttpError(503,'Görsel işleme bileşeni gerekli. npm run setup:images. Ücretli istek gönderilmedi.');
         generating=true;
         try{const imageModelId=(await resolveModels(key)).image,image=await generateProjectSheet({character,animation,reference:input.reference,style:input.style,view:input.view,resolution:input.resolution,model:imageModelId,apiKey:key,fetchImpl});const result=await cloudProcessor({mode:'sheet',image});return json(res,200,{...result,id:animation.id,vfxLayer:character.abilities.some(p=>p.animationId===animation.id),model:imageModelId,billing:{account:'user-owned-key',imageRequests:1}});}
-        catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Animasyon üretilemedi.')+' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.',error.diagnostics);}finally{generating=false;}
+        catch(error){throw new HttpError(error.status||502,(error.status?error.message:'Animasyon üretilemedi.')+(error.diagnostics?.freeTier?'':' İstek ücretlenmiş olabilir. Otomatik tekrar yapılmadı.'),error.diagnostics);}finally{generating=false;}
       }
       if(req.method==='POST'&&url.pathname==='/api/export-project'){
         const archive=createZip(projectFiles(await body(req,192*1024*1024),projectImporter));res.writeHead(200,{...headers,'Content-Type':'application/zip','Content-Disposition':'attachment; filename="characterforge-project-unity.zip"'});return res.end(archive);

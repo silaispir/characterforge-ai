@@ -2,7 +2,7 @@ import {HttpError,STYLES,VIEWS,decodePng} from './domain.mjs';
 import {geminiFailure} from './gemini-diagnostics.mjs';
 import {providerFetch,providerConnectionFailure} from './provider-network.mjs';
 
-export const DEFAULT_GEMINI_IMAGE_MODEL='gemini-3.1-flash-image';
+export const DEFAULT_GEMINI_IMAGE_MODEL='gemini-nano-banana-3';
 export function userGeminiKey(value){
   if(typeof value!=='string'||!value.trim())throw new HttpError(401,'Kendi Gemini API anahtarını bağlantı alanına gir. Kullanım ücreti senin Google projenize aittir.');
   const key=value.trim();if(key.length<16||key.length>512||!/^(?:AQ\.)?[A-Za-z0-9_-]+$/.test(key))throw new HttpError(400,'Gemini API anahtarı biçimi geçersiz.');

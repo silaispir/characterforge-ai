@@ -5,8 +5,10 @@ import {providerFetch} from './provider-network.mjs';
 // paid request into a 404, so the server asks the user's own key which models
 // it can actually call and picks the best match. Listing models is free and
 // never generates an image.
-export const IMAGE_MODEL_PREFERENCE=['gemini-3.1-flash-image','gemini-3.1-flash-image-preview','gemini-3-pro-image','gemini-3-pro-image-preview','gemini-3.1-flash-lite-image','gemini-2.5-flash-image'];
-export const PLAN_MODEL_PREFERENCE=['gemini-3.1-flash-lite','gemini-3-flash','gemini-3-flash-preview','gemini-3.1-flash','gemini-2.5-flash','gemini-2.5-flash-lite'];
+export const IMAGE_MODEL_PREFERENCE=['gemini-nano-banana-3','gemini-3-pro-image','gemini-nano-banana-2.1','gemini-3.1-flash-image','gemini-3.1-flash-image-preview','gemini-3-pro-image','gemini-3-pro-image-preview','gemini-3.1-flash-lite-image','gemini-2.5-flash-image'];
+// Best reasoning model first; FREE_PLAN_MODEL is the free-tier fallback.
+export const FREE_PLAN_MODEL='gemini-3.1-flash-lite';
+export const PLAN_MODEL_PREFERENCE=['gemini-4-carbon','gemini-3.8-flash','gemini-3.6-flash','gemini-3.1-flash-lite','gemini-3-flash','gemini-3-flash-preview','gemini-3.1-flash','gemini-2.5-flash','gemini-2.5-flash-lite'];
 const cache=new Map(),TTL=10*60*1000;
 const keyId=key=>createHash('sha256').update(key).digest('hex').slice(0,24);
 

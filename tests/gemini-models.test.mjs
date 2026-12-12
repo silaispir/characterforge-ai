@@ -19,3 +19,9 @@ test('model listing sends only the key header, never generates and falls back on
   const failed=await resolveGeminiModels({apiKey:'other-key-1234567890',imageModel:'gemini-a-image',planModel:'gemini-b',fetchImpl:async()=>({ok:false,status:403,json:async()=>({})})});
   assert.deepEqual([failed.image,failed.plan,failed.listed],['gemini-a-image','gemini-b',false]);
 });
+
+test('newest models win when the key can see them',()=>{
+  const available=['gemini-3.1-flash-image','gemini-nano-banana-3','gemini-3.1-flash-lite','gemini-4-carbon'];
+  assert.equal(pickModel(available,'missing',IMAGE_MODEL_PREFERENCE,'image'),'gemini-nano-banana-3');
+  assert.equal(pickModel(available,'missing',PLAN_MODEL_PREFERENCE,'text'),'gemini-4-carbon');
+});

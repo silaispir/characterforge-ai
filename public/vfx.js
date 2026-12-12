@@ -6,25 +6,27 @@ const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
 const HEX=/^#[0-9a-f]{6}$/i;
 export const ARCHETYPES=['projectile','arrow','beam','shield','nova','orb','aura'];
 export const PARTICLES=['motes','sparks','embers','shards','petals'];
+export const BUILDUPS=['none','aura'];
 export const ARCHETYPE_LABELS={projectile:'Mermi / küre',arrow:'Enerji oku',beam:'Işın',shield:'Kalkan',nova:'Patlama dalgası',orb:'Yörüngeli küre',aura:'Aura'};
 // Preset motions were designed by Gemini (power-design endpoint) from each power's description
 // and baked in, so the presets animate the same way without an API key.
-// Row: t, leadShoulder, leadElbow, offShoulder, offElbow, lean, crouch (see normalizeMotion).
-const keyframes=(...rows)=>({keys:rows.map(([t,leadShoulder,leadElbow,offShoulder,offElbow,lean,crouch])=>({t,leadShoulder,leadElbow,offShoulder,offElbow,lean,crouch}))});
+// Row: t, leadShoulder, leadElbow, offShoulder, offElbow, lean, crouch, step (see normalizeMotion).
+const keyframes=(...rows)=>({keys:rows.map(([t,leadShoulder,leadElbow,offShoulder,offElbow,lean,crouch,step=0])=>({t,leadShoulder,leadElbow,offShoulder,offElbow,lean,crouch,step}))});
 const REST_ROW=t=>[t,0,0,0,0,0,0];
+// Combat gestures designed by Gemini from each character and ability (v0.25): energy rises around the caster (buildup), then the power strikes the enemy in front. Sera's trace beam is from v0.24.
 export const PRESETS={
-  luna:{archetype:'projectile',particles:'motes',core:'#f4fffd',glow:'#71e1d2',accent:'#c9d6ff',intensity:1,motion:keyframes(REST_ROW(0),[.2,160,120,40,40,-15,.5],[.42,120,0,-20,10,15,-.2],[.6,60,20,0,0,5,0],REST_ROW(1))},
-  sera:{archetype:'arrow',particles:'petals',core:'#fbfff2',glow:'#9be38c',accent:'#d99a5b',intensity:1.1,motion:keyframes(REST_ROW(0),[.15,90,10,70,140,10,.2],[.36,90,15,85,130,15,.3],[.42,90,5,95,80,0,-.2],[.75,85,20,60,40,-5,0],REST_ROW(1))},
-  aras:{archetype:'shield',particles:'embers',core:'#fff6df',glow:'#e8bd74',accent:'#ff9a3c',intensity:1,motion:keyframes(REST_ROW(0),[.15,80,90,40,70,-10,.3],[.42,100,10,85,95,15,.1],[.75,100,20,80,80,5,0],REST_ROW(1))},
-  veyra:{archetype:'orb',particles:'shards',core:'#eef0ff',glow:'#b49aef',accent:'#4b5cff',intensity:1.15,motion:keyframes(REST_ROW(0),[.2,165,30,165,30,10,.5],[.42,90,10,90,10,-10,-.5],[.7,70,0,70,0,5,0],REST_ROW(1))}
+  luna:{archetype:'projectile',particles:'motes',core:'#f4fffd',glow:'#71e1d2',accent:'#c9d6ff',intensity:1,buildup:'aura',motion:keyframes(REST_ROW(0),[.15,160,100,150,110,-10,.5,-.5],[.35,170,120,160,130,-15,.8,-.8],[.42,100,10,90,80,15,-.5,.8],[.5,90,0,80,70,5,0,.5],[.8,40,20,30,30,0,0,.2],REST_ROW(1))},
+  sera:{archetype:'beam',particles:'motes',core:'#fbfff2',glow:'#9be38c',accent:'#d99a5b',intensity:1.1,motion:keyframes(REST_ROW(0),[.15,80,90,40,40,-10,.3,-.5],[.3,90,110,50,60,5,.6,-.2],[.42,90,10,90,90,15,.8,.5],[.55,95,20,85,90,12,.7,.4],[.75,80,10,70,80,5,.2,.1],REST_ROW(1))},
+  aras:{archetype:'nova',particles:'embers',core:'#fff6df',glow:'#e8bd74',accent:'#ff9a3c',intensity:1,buildup:'aura',motion:keyframes(REST_ROW(0),[.15,160,80,160,80,-10,-.5,-.5],[.35,175,30,175,30,5,.5,0],[.42,20,0,20,0,15,1,1],[.5,30,10,30,10,10,.8,.8],[.8,10,5,10,5,0,0,0],REST_ROW(1))},
+  veyra:{archetype:'orb',particles:'shards',core:'#eef0ff',glow:'#b49aef',accent:'#4b5cff',intensity:1.15,buildup:'aura',motion:keyframes(REST_ROW(0),[.15,165,30,160,35,-10,.5,-.5],[.35,170,40,165,45,-5,.8,-.8],[.42,90,0,90,0,15,-.5,.8],[.55,85,10,85,10,10,0,.5],[.75,95,5,95,5,5,0,.2],REST_ROW(1))}
 };
 // Gemini-designed body motion for the cast clip: keyframes of arm angles in degrees.
 // shoulder: 0 = arm relaxed as painted, 90 = straight out to the side, 180 = straight up.
 // elbow: 0 = straight, 150 = fully folded (hand toward the head). lean: degrees, + toward the throw.
 // crouch: -1 rise on toes … +1 deep crouch. lead = the throwing arm.
-export const MOTION_FIELDS=['leadShoulder','leadElbow','offShoulder','offElbow','lean','crouch'];
-const MOTION_RANGE={leadShoulder:[-30,200],leadElbow:[0,150],offShoulder:[-30,200],offElbow:[0,150],lean:[-20,20],crouch:[-1,1]};
-const REST={leadShoulder:0,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0};
+export const MOTION_FIELDS=['leadShoulder','leadElbow','offShoulder','offElbow','lean','crouch','step'];
+const MOTION_RANGE={leadShoulder:[-30,200],leadElbow:[0,150],offShoulder:[-30,200],offElbow:[0,150],lean:[-20,20],crouch:[-1,1],step:[-1,1]};
+const REST={leadShoulder:0,leadElbow:0,offShoulder:0,offElbow:0,lean:0,crouch:0,step:0};
 export function normalizeMotion(m){
   if(!m||!Array.isArray(m.keys))return null;
   const keys=m.keys.filter(k=>k&&Number.isFinite(Number(k.t))).map(k=>{const out={t:clamp(Number(k.t),0,1)};for(const f of MOTION_FIELDS){const n=Number(k[f]);out[f]=Number.isFinite(n)?clamp(n,...MOTION_RANGE[f]):0;}return out;}).sort((a,b)=>a.t-b.t);
@@ -35,7 +37,7 @@ export function normalizeMotion(m){
 export function normalizeVfx(input,fallbackGlow='#73d9c5'){
   const v=input&&typeof input==='object'?input:{},color=c=>typeof c==='string'&&HEX.test(c)?c.toLowerCase():null;
   const glow=color(v.glow)||color(fallbackGlow)||'#73d9c5',intensity=Number(v.intensity);
-  return {archetype:ARCHETYPES.includes(v.archetype)?v.archetype:'projectile',particles:PARTICLES.includes(v.particles)?v.particles:'motes',core:color(v.core)||'#ffffff',glow,accent:color(v.accent)||glow,intensity:Number.isFinite(intensity)?clamp(intensity,.5,1.5):1,...(normalizeMotion(v.motion)?{motion:normalizeMotion(v.motion)}:{})};
+  return {archetype:ARCHETYPES.includes(v.archetype)?v.archetype:'projectile',particles:PARTICLES.includes(v.particles)?v.particles:'motes',core:color(v.core)||'#ffffff',glow,accent:color(v.accent)||glow,intensity:Number.isFinite(intensity)?clamp(intensity,.5,1.5):1,...(v.buildup==='aura'&&v.archetype!=='aura'?{buildup:'aura'}:{}),...(normalizeMotion(v.motion)?{motion:normalizeMotion(v.motion)}:{})};
 }
 // Anticipation gathers energy, a short flash releases it, the effect sustains, then dissipates.
 export function vfxTimeline(phase){
@@ -95,6 +97,12 @@ function rune(c,col,x,y,r,spin,alpha){
   c.strokeStyle=col.core(alpha*.8);for(let i=0;i<6;i++){const a=i*Math.PI/3;c.beginPath();c.moveTo(Math.cos(a)*r*.78,Math.sin(a)*r*.78);c.lineTo(Math.cos(a+Math.PI/3*2)*r*.78,Math.sin(a+Math.PI/3*2)*r*.78);c.stroke();}
   c.restore();
 }
+// Rising energy around the whole body: the aura archetype, and the optional buildup of any power.
+function drawAura(c,s,col,body,ground,height,u,phase,a,rand){
+  if(a>.02){blob(c,body.x,ground,height*.4,[[0,col.glow(.4*a)],[1,col.glow(0)]]);
+    for(let i=0;i<40;i++){const x=body.x+(rand()-.5)*height*.42,life=(rand()+phase*2.2)%1,y=ground-life*height*(.6+rand()*.5);particle(c,s.particles==='motes'?'embers':s.particles,col,x+Math.sin(life*9+i)*3*u,y,(1.1+rand())*u,-Math.PI/2,a*Math.sin(life*Math.PI),1.4);}
+    c.lineWidth=Math.max(1,1.2*u);for(let i=0;i<7;i++){const x=body.x+(i-3)*height*.06,life=(phase*1.7+i*.17)%1;c.strokeStyle=col.glow(a*.5*Math.sin(life*Math.PI));c.beginPath();c.moveTo(x,ground);c.bezierCurveTo(x+8*u,ground-height*.3*life,x-8*u,ground-height*.5*life,x,ground-height*.8*life);c.stroke();}}
+}
 // Tints only already-painted pixels (the character): a coloured rim/key light during the cast.
 export function tintCharacter(c,spec,amount){if(amount<=.01)return;c.save();c.globalCompositeOperation='source-atop';c.fillStyle=paint(spec).glow(.2*amount);c.fillRect(0,0,c.canvas.width,c.canvas.height);c.restore();}
 /**
@@ -132,6 +140,8 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
     else if(A==='orb'){glowBall(c,col,hand.x,hand.y,2.5*u*q,q*.7);}
     else if(A==='aura'){blob(c,body.x,ground,height*.3*q,[[0,col.glow(.35*q)],[1,col.glow(0)]]);}
   }
+  // 2b. Optional buildup: energy rises around the body before the strike, gone soon after release.
+  if(s.buildup==='aura'&&A!=='aura')drawAura(c,s,col,body,ground,height,u,phase,Math.max(t.gather,t.charge)*(1-smooth(.42,.56,phase)),R(8));
   // 3. Release flash and shockwave at the archetype's focus.
   if(t.flash>.02){const big=A==='nova'||A==='aura'?1.6:1;blob(c,focus.x,focus.y,26*u*t.flash*big,[[0,col.core(.9*t.flash)],[.2,col.glow(.6*t.flash)],[1,col.glow(0)]]);}
   const wave=smooth(.40,.62,phase);if(wave>0&&wave<1&&A!=='aura'&&A!=='nova'){c.lineWidth=Math.max(1,3*u*(1-wave));c.strokeStyle=col.glow(.8*(1-wave));c.beginPath();if(A==='arrow'||A==='beam')c.ellipse(focus.x,focus.y,(3+8*wave)*u,(6+24*wave)*u,0,0,TAU);else c.ellipse(focus.x,focus.y,(6+30*wave)*u,(6+24*wave)*u,0,0,TAU);c.stroke();}
@@ -172,10 +182,7 @@ export function renderVfx(c,spec,phase,anchors,opts={}){
       for(let i=0;i<10;i++){const ang=phase*8+i*Math.PI/5,rr=R*(1.9+.4*Math.sin(i));particle(c,s.particles,col,ox+Math.cos(ang)*rr,oy+Math.sin(ang)*rr*.4,1*u,ang,a*.9);}}
     if(t.dissipate>0&&t.fade>0){const k=t.dissipate;c.lineWidth=Math.max(1,2*u*(1-k));c.strokeStyle=col.accent(t.fade*(1-k));c.beginPath();c.arc(ox,oy,(8+40*k)*u,0,TAU);c.stroke();blob(c,ox,oy,(10+40*k)*u,[[0,col.core(.5*t.fade*(1-k))],[.5,col.glow(.35*t.fade)],[1,col.glow(0)]]);}
   }else if(s.archetype==='aura'){
-    const rand=R(6),a=Math.max(t.charge*.7,t.sustain);
-    if(a>.02){blob(c,body.x,ground,height*.4,[[0,col.glow(.4*a)],[1,col.glow(0)]]);
-      for(let i=0;i<40;i++){const x=body.x+(rand()-.5)*height*.42,life=(rand()+phase*2.2)%1,y=ground-life*height*(.6+rand()*.5);particle(c,s.particles==='motes'?'embers':s.particles,col,x+Math.sin(life*9+i)*3*u,y,(1.1+rand())*u,-Math.PI/2,a*Math.sin(life*Math.PI),1.4);}
-      c.lineWidth=Math.max(1,1.2*u);for(let i=0;i<7;i++){const x=body.x+(i-3)*height*.06,life=(phase*1.7+i*.17)%1;c.strokeStyle=col.glow(a*.5*Math.sin(life*Math.PI));c.beginPath();c.moveTo(x,ground);c.bezierCurveTo(x+8*u,ground-height*.3*life,x-8*u,ground-height*.5*life,x,ground-height*.8*life);c.stroke();}}
+    drawAura(c,s,col,body,ground,height,u,phase,Math.max(t.charge*.7,t.sustain),R(6));
   }
   // 4. Ground bounce light and drifting remnants.
   const bounce=Math.max(t.flash,t.sustain*.6);if(bounce>.02)blob(c,(hand.x+body.x)/2,ground,height*.22,[[0,col.glow(.28*bounce)],[1,col.glow(0)]]);
